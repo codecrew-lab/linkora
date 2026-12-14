@@ -105,13 +105,15 @@ export function forwardSheet(engine, exceptConv) {
 // ---------- access code and conversation management (owner) ----------
 
 const EVENT_TEXT = {
-  space_created: 'Conversation space created', member_joined: 'joined', member_left: 'left', member_removed: 'was removed',
+  space_created: 'Conversation space created', created: 'Conversation space created', member_joined: 'joined', joined: 'joined', left: 'left',
+  member_removed_anon: 'A participant was removed', policy_changed: 'Code settings changed', code_changed: 'New access code issued', code_replaced: 'New access code issued', member_left: 'left', member_removed: 'was removed',
   join_rejected: 'A join attempt was rejected', code_revoked: 'Access code revoked', code_regenerated: 'New access code issued',
   code_policy_changed: 'Code settings changed', retention_changed: 'Message expiry changed', key_rotated: 'An encryption key was refreshed',
 };
 
 function codeState(p) {
-  if (p.revoked) return ['Revoked: nobody new can join', 'tag-next'];
+  // The live backend returns an empty policy object once a code has been revoked.
+  if (p.revoked || !Object.keys(p).length) return ['Revoked: nobody new can join', 'tag-next'];
   if (p.expiresAt && Date.parse(p.expiresAt) < Date.now()) return ['Expired: nobody new can join', 'tag-next'];
   if ((p.maxParticipants != null && p.joined >= p.maxParticipants) || (p.singleUse && p.joined >= 1)) return ['Limit reached: nobody new can join', 'tag-next'];
   return ['Active', 'tag-live'];
@@ -152,7 +154,7 @@ export async function codeSheet(engine, after) {
         <p>People who already joined keep their conversation. Only new joins are affected.</p>
         <div class="btn-row">
           <button class="btn" type="button" id="cd-new">${icon('refresh')}Generate new code</button>
-          <button class="btn btn-danger" type="button" id="cd-revoke"${p.revoked ? ' disabled' : ''}>Revoke code</button>
+          <button class="btn btn-danger" type="button" id="cd-revoke"${p.revoked || !Object.keys(p).length ? ' disabled' : ''}>Revoke code</button>
         </div>
       </div>
       <form class="group" id="cd-ret">
@@ -166,7 +168,7 @@ export async function codeSheet(engine, after) {
       </form>
       <div class="group">
         <h3>Security events</h3>
-        <ul class="events">${(events || []).map((e) => `<li><span>${e.detail?.name ? `${escapeHtml(e.detail.name)} ` : ''}${EVENT_TEXT[e.kind] || escapeHtml(e.kind)}</span><time>${when(e.at)}</time></li>`).join('') || '<li>No events yet.</li>'}</ul>
+        <ul class="events">${(events || []).map((e) => `<li><span>${e.detail?.name ? `${escapeHtml(e.detail.name)} ` : ''}${EVENT_TEXT[!e.detail?.name && e.kind === 'member_removed' ? 'member_removed_anon' : e.kind] || escapeHtml(String(e.kind).replace(/_/g, ' '))}</span><time>${when(e.at)}</time></li>`).join('') || '<li>No events yet.</li>'}</ul>
       </div>
       <div class="group">
         <h3>Close this conversation space</h3>
@@ -179,7 +181,7 @@ export async function codeSheet(engine, after) {
       q('#cd-exp-at').value = d.toISOString().slice(0, 16);
     }
     const run = async (action, args, done) => {
-      try { const r = await engine.manage(action, args); toast(done); draw(r.events); } catch (err) { fail(err); }
+      try { const r = await engine.manage(action, args); toast(done); draw(r.events || events); } catch (err) { fail(err); }
     };
     q('#cd-copy').addEventListener('click', async () => toast((await copyText(shown)) ? 'Code copied' : 'Could not copy'));
     q('#cd-share').addEventListener('click', async () => {
@@ -206,7 +208,7 @@ export async function codeSheet(engine, after) {
     q('#cd-new').addEventListener('click', async () => {
       if (!(await confirmSheet({ title: 'Generate a new code?', body: 'The current code stops working immediately. People who already joined are not affected.', confirm: 'Generate new code' }))) return draw(events);
       for (let tries = 0; tries < 8; tries++) {
-        try { const r = await engine.manage('new_code', { code: normalizeCode(generateCode()) }); toast('New code is active'); return draw(r.events); } catch (err) {
+        try { const r = await engine.manage('new_code', { code: normalizeCode(generateCode()) }); toast('New code is active'); return draw(r.events || events); } catch (err) {
           if (err.code !== 'code_unavailable' || tries === 7) { fail(err); return draw(events); }
         }
       }

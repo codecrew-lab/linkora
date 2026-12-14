@@ -26,14 +26,40 @@ Automated end-to-end run, 43 checks, all passing:
 - Service worker registers; the manifest is valid (installable).
 - No script errors on any page.
 
+## Verified against the live Supabase project (14 December 2026)
+
+Run in Chrome with the site served locally and `assets/js/config.js` pointing at the
+live project, using only the publishable key. Two test spaces were created and closed.
+
+Passing: create (with a 7-day code), join, two separate conversations, participant sync
+carrying no invitation code, message delivery in both directions over Supabase Realtime,
+delivered and read status, a message queued for an offline participant and delivered on
+return, reactions, edit, delete for everyone, typing, online status, encrypted photo,
+voice notes in both directions, key refresh, rename, message-expiry setting, participant
+limit, expired code, regenerated code, old code rejected, single use, revoke, remove a
+participant, a participant leaving, management refused to participants, one participant
+refused when writing into another conversation, push-subscription call, closing the space.
+
+One failure in the first run: a voice note recorded straight after a photo was not sent.
+It passed in both directions in the second run; the cause was not pinned down.
+
+Differences found between the live backend and `0001_linkora.sql` in this repo:
+
+- The live schema was built separately (more tables, different names). `0001` is the
+  reference the local preview server follows, not what is deployed. The live function
+  definitions, apart from `sync` in `0002`, are not in this repo.
+- A removed participant gets `session_invalid`, not `session_revoked`, so the app cannot
+  tell them apart from a closed space and uses one neutral message.
+- After a code is revoked the policy object comes back empty; the app treats that as revoked.
+- A participant limit of 1 and single use are the same setting on the live backend.
+- Policy replies carry no event list; event kinds are named differently (`joined`, `code_replaced`).
+
+Not verified live: server-side expiry of queued packets and attachments, rate limits,
+Web Push delivery, behaviour under simultaneous joins.
+
 ## Written but not yet verified
 
-- **Supabase migration** (`supabase/migrations/0001_linkora.sql`): implements the same
-  contract as the tested preview server, but has not been executed on a Supabase
-  project. Expect to fix small SQL issues on first run.
-- **Supabase Realtime transport** in `assets/js/realtime.js`: written against the
-  Phoenix channel protocol, untested. If it does not connect, the app still delivers
-  through its 20-second sync.
+- **`0001_linkora.sql` as written** has not been executed anywhere; the live project runs a different build of the same API.
 - **Web Push** (`supabase/functions/push`): needs VAPID keys and a deployed function.
   In-app and browser notifications work without it while the app is open or in the background.
 

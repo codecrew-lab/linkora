@@ -173,7 +173,7 @@ function renderHeader() {
     danger = true;
     text = engine.ended === 'session_revoked'
       ? (engine.isOwner ? 'This session has ended.' : 'You are no longer part of this conversation. Your history stays on this device.')
-      : 'This conversation space is no longer available. Your history stays on this device.';
+      : 'This conversation is no longer available to you. Your history stays on this device.';
   } else if (c.keyWarning) {
     danger = true;
     text = 'The encryption key for this person could not be verified. Sending is blocked to protect you.';
@@ -682,7 +682,12 @@ function wire() {
   });
   $('btn-mic').addEventListener('click', startRecording);
   $('rec-cancel').addEventListener('click', cancelRecording);
-  $('rec-send').addEventListener('click', () => finishRecording().catch(() => toast('The recording could not be sent.')));
+  $('rec-send').addEventListener('click', () => finishRecording().catch((err) => {
+    console.warn('voice note not sent:', err?.name || err?.code || 'error');
+    $('record-row').hidden = true;
+    $('compose-row').hidden = false;
+    toast('The recording could not be sent.');
+  }));
   $('rec-pause').addEventListener('click', (e) => {
     const rec = state.recorder;
     if (!rec) return;
@@ -748,7 +753,7 @@ function bindEngine() {
   engine.addEventListener('identity', () => { renderList(); if (state.detailsOpen) renderDetails(); });
   engine.addEventListener('ended', () => {
     renderHeader();
-    toast(engine.ended === 'session_revoked' ? 'Your access to this conversation has ended.' : 'This conversation space is no longer available.');
+    toast(engine.ended === 'session_revoked' ? 'Your access to this conversation has ended.' : 'This conversation is no longer available to you.');
     alertUser('LINKORA security alert', 'Your access to a conversation has ended.', 'linkora-security');
   });
 }

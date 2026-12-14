@@ -443,7 +443,8 @@ const server = http.createServer((req, res) => {
   }
 
   if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, {});
-  if (url.pathname === '/assets/js/config.js') {
+  // LINKORA_LIVE=1 serves the real config, so the site talks to Supabase instead of this server.
+  if (url.pathname === '/assets/js/config.js' && !process.env.LINKORA_LIVE) {
     res.writeHead(200, { 'Content-Type': MIME['.js'], 'Cache-Control': 'no-store' });
     return res.end(PREVIEW_CONFIG);
   }
