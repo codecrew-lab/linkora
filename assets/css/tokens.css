@@ -1,0 +1,96 @@
+/* LINKORA design tokens. Every colour, radius, shadow and space used in the
+   product comes from here. Dark is the default; light overrides below. */
+:root {
+  --font-sans: "Segoe UI Variable Display", "Segoe UI Variable", "SF Pro Display", -apple-system,
+    BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Cascadia Mono", "SF Mono", ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --text-3xl: clamp(2.25rem, 5.2vw, 3.75rem);
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 72px;
+  --space-9: 112px;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-pill: 999px;
+
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --fast: 140ms;
+  --slow: 320ms;
+
+  --page-max: 1120px;
+  --header-h: 64px;
+}
+
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #090d18;
+  --bg-glow: rgba(116, 97, 238, 0.16);
+  --surface: #111729;
+  --surface-2: #171e35;
+  --surface-3: #1e2742;
+  --border: rgba(164, 174, 214, 0.13);
+  --border-strong: rgba(164, 174, 214, 0.26);
+  --text: #eceef7;
+  --text-2: #a9b0c8;
+  --text-3: #78809c;
+  --accent: #9788f8;
+  --accent-solid: #6a56e8;
+  --accent-solid-hover: #7a67f0;
+  --accent-soft: rgba(139, 124, 246, 0.13);
+  --accent-line: rgba(139, 124, 246, 0.42);
+  --on-accent: #ffffff;
+  --success: #55c895;
+  --success-soft: rgba(85, 200, 149, 0.12);
+  --danger: #f2788f;
+  --danger-soft: rgba(242, 120, 143, 0.11);
+  --warn: #e3b566;
+  --warn-soft: rgba(227, 181, 102, 0.11);
+  --shadow-1: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-2: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 18px 48px -18px rgba(0, 0, 0, 0.65);
+  --focus: 0 0 0 3px rgba(139, 124, 246, 0.4);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #faf8f4;
+  --bg-glow: rgba(91, 75, 214, 0.08);
+  --surface: #ffffff;
+  --surface-2: #f4f1ec;
+  --surface-3: #ebe7e0;
+  --border: rgba(32, 28, 64, 0.1);
+  --border-strong: rgba(32, 28, 64, 0.22);
+  --text: #161929;
+  --text-2: #4f546c;
+  --text-3: #767b92;
+  --accent: #5546cf;
+  --accent-solid: #5546cf;
+  --accent-solid-hover: #4739bd;
+  --accent-soft: rgba(85, 70, 207, 0.08);
+  --accent-line: rgba(85, 70, 207, 0.36);
+  --on-accent: #ffffff;
+  --success: #1f8a5b;
+  --success-soft: rgba(31, 138, 91, 0.09);
+  --danger: #c23a57;
+  --danger-soft: rgba(194, 58, 87, 0.07);
+  --warn: #946312;
+  --warn-soft: rgba(148, 99, 18, 0.08);
+  --shadow-1: 0 1px 2px rgba(24, 20, 50, 0.05);
+  --shadow-2: 0 1px 2px rgba(24, 20, 50, 0.04), 0 20px 44px -22px rgba(24, 20, 50, 0.22);
+  --focus: 0 0 0 3px rgba(85, 70, 207, 0.28);
+}

@@ -1,0 +1,22 @@
+{
+  "name": "LINKORA",
+  "short_name": "LINKORA",
+  "description": "Private conversations. Communication without boundaries.",
+  "id": "linkora",
+  "start_url": "app.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#090d18",
+  "theme_color": "#090d18",
+  "categories": ["communication", "social"],
+  "icons": [
+    { "src": "assets/img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/img/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Create a conversation", "url": "create.html" },
+    { "name": "Join a conversation", "url": "join.html" }
+  ]
+}
