@@ -1,7 +1,7 @@
 import { generateCode, formatCode, checkCustomCode, normalizeCode } from './codes.js';
 import { validateName } from './names.js';
 import { describeError, rpc } from './api.js';
-import { enter, warnIfOffline, inviteLink } from './entry.js';
+import { enter, warnIfOffline, inviteLink, noteExisting } from './entry.js';
 import { toast, copyText, setBusy, fieldError, showNotice, codeCells } from './ui.js';
 import { registerServiceWorker } from './pwa.js';
 import { db } from './store.js';
@@ -15,6 +15,7 @@ const autoCode = $('auto-code');
 const formNotice = $('form-notice');
 
 warnIfOffline(formNotice);
+noteExisting(formNotice);
 autoCode.textContent = generateCode();
 const mode = () => form.elements.codeMode.value;
 

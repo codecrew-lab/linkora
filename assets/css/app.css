@@ -622,3 +622,6 @@ h1, h2, h3, .wordmark, .btn { font-feature-settings: "ss03", "cv11", "calt", "ca
 .mock-row b.av-0 { background: linear-gradient(140deg, #8b7cf6, #5b4bd6); } .mock-row b.av-1 { background: linear-gradient(140deg, #55c895, #2f8f68); }
 .mock-row b.av-2 { background: linear-gradient(140deg, #e3b566, #b9853a); } .mock-row b.av-4 { background: linear-gradient(140deg, #60a5fa, #3b6fd0); }
 .mock-row b.av-5 { background: linear-gradient(140deg, #2dc4c4, #1c8a8a); }
+.resume { margin-top: var(--space-5); animation: fade-up 620ms var(--ease) 280ms both; }
+.notice-info { border-color: var(--accent-line); background: var(--accent-soft); }
+.notice-info .icon { color: var(--accent); }

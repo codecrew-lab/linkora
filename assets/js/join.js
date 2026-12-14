@@ -1,7 +1,7 @@
 import { normalizeCode, formatCode, CODE_MIN } from './codes.js';
 import { validateName } from './names.js';
 import { describeError } from './api.js';
-import { enter, warnIfOffline } from './entry.js';
+import { enter, warnIfOffline, noteExisting } from './entry.js';
 import { setBusy, fieldError, showNotice, codeCells } from './ui.js';
 import { registerServiceWorker } from './pwa.js';
 
@@ -14,6 +14,7 @@ const formNotice = $('form-notice');
 const button = $('submit');
 
 warnIfOffline(formNotice);
+noteExisting(formNotice);
 
 // An invitation link carries the code after "#", which browsers never send to a server.
 const fromLink = new URLSearchParams(location.hash.slice(1)).get('code');

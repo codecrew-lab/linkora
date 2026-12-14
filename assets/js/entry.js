@@ -2,7 +2,7 @@
 // and saving the result on this device.
 import { createSpace, joinSpace, isConfigured } from './api.js';
 import { createIdentityKeys, randomToken, uuid } from './crypto.js';
-import { db, requestPersistence } from './store.js';
+import { db, requestPersistence, listIdentities } from './store.js';
 import { showNotice } from './ui.js';
 
 // One attempt = one request id, one token, one key set. A retry after a lost
@@ -46,6 +46,15 @@ export function warnIfOffline(el) {
   if (!isConfigured()) {
     showNotice(el, 'warn', '<strong>Not connected to a server.</strong> This copy of LINKORA cannot create or join conversations until its backend is set up.');
   }
+}
+
+/** Remind someone who already has a conversation here that it is still on this device. */
+export async function noteExisting(el) {
+  if (!isConfigured() || !el.hidden) return;
+  try {
+    const mine = await listIdentities();
+    if (mine.length) showNotice(el, 'info', '<strong>You already have a conversation on this device.</strong> <a href="app.html">Open it</a>, or continue below to start another.');
+  } catch { /* nothing to show */ }
 }
 
 export const inviteLink = (code) => `${new URL('join.html', location.href).href}#code=${encodeURIComponent(code)}`;
