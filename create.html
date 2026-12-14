@@ -36,6 +36,7 @@
         <li><div><strong>Share and start</strong><span>Your inbox opens right away.</span></div></li>
       </ol>
       <p class="switch-link">Already have a code? <a href="join.html">Join a conversation</a></p>
+      <p class="switch-link">Lost your conversation? <a href="restore.html">Restore from a recovery file</a></p>
     </div>
 
     <div class="card">
@@ -80,6 +81,12 @@
             <p class="hint" id="name-hint">Shown to the people you talk with.</p>
             <p class="error" id="name-err" role="alert" hidden></p>
           </div>
+          <div class="field">
+            <label for="recovery">Recovery password <span class="opt">optional, recommended</span></label>
+            <input class="input" id="recovery" type="password" autocomplete="new-password" maxlength="128" placeholder="At least 8 characters" aria-describedby="recovery-hint recovery-err">
+            <p class="hint" id="recovery-hint">Set one and LINKORA downloads a recovery file. With that file and this password you can get back in if this browser ever forgets your conversation.</p>
+            <p class="error" id="recovery-err" role="alert" hidden></p>
+          </div>
           <button class="btn btn-primary btn-lg btn-block" id="submit" type="submit">Create Conversation</button>
           <p class="fineprint">A code is not a password. It only lets someone start a conversation with you.</p>
         </form>
@@ -99,6 +106,7 @@
           <button class="btn" type="button" id="share"><svg class="icon" aria-hidden="true"><use href="assets/img/icons.svg#share"/></svg>Share invitation</button>
           <a class="btn" id="manage" href="app.html#code"><svg class="icon" aria-hidden="true"><use href="assets/img/icons.svg#sliders"/></svg>Conversation management</a>
         </div>
+        <div class="notice notice-info" id="recovery-done" hidden></div>
         <a class="btn btn-primary btn-lg btn-block" id="enter" href="app.html">Enter conversation <svg class="icon" aria-hidden="true"><use href="assets/img/icons.svg#arrow"/></svg></a>
         <p class="fineprint">This device now holds the keys to your inbox. Keep using this browser to stay in it.</p>
       </section>

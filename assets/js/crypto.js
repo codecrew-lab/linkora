@@ -37,31 +37,88 @@ export function cryptoAvailable() {
 
 const dhStatement = (signPub, epoch, dhPub) => enc.encode(`linkora:v1:dh:${signPub}:${epoch}:${dhPub}`);
 
-async function newAgreement(signingPrivate, signPub, epoch) {
-  const pair = await subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
+async function newAgreement(signingPrivate, signPub, epoch, extractable = false) {
+  const pair = await subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, extractable, ['deriveBits']);
   const pub = toB64u(await subtle.exportKey('raw', pair.publicKey));
   const sig = toB64u(await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, signingPrivate, dhStatement(signPub, epoch, pub)));
   return { priv: pair.privateKey, pub, sig };
 }
 
-/** Create this device's identity for one space: a signing key and a first agreement key. */
-export async function createIdentityKeys() {
+const importSigning = (pkcs8) => subtle.importKey('pkcs8', fromB64(pkcs8), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+const importAgreement = (pkcs8) => subtle.importKey('pkcs8', fromB64(pkcs8), { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
+
+/**
+ * Create this device's identity for one space: a signing key and a first agreement key.
+ *
+ * With { exportable: true } the private keys are exported once, here, so they can be
+ * sealed into a recovery file; the copies kept for everyday use are re-imported as
+ * non-extractable either way.
+ */
+export async function createIdentityKeys({ exportable = false } = {}) {
   if (!cryptoAvailable()) {
     throw new Error('This browser cannot create a secure device identity. Open LINKORA over HTTPS in a current browser.');
   }
-  const signing = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']);
-  const signRaw = await subtle.exportKey('raw', signing.publicKey);
-  const signPub = toB64u(signRaw);
-  const agreement = await newAgreement(signing.privateKey, signPub, 0);
+  const signing = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, exportable, ['sign', 'verify']);
+  const signPub = toB64u(await subtle.exportKey('raw', signing.publicKey));
+  const agreement = await newAgreement(signing.privateKey, signPub, 0, exportable);
+  let signPriv = signing.privateKey;
+  let dhPriv = agreement.priv;
+  let secrets = null;
+  if (exportable) {
+    secrets = {
+      signPkcs8: toB64(await subtle.exportKey('pkcs8', signing.privateKey)),
+      dhPkcs8: toB64(await subtle.exportKey('pkcs8', agreement.priv)),
+    };
+    signPriv = await importSigning(secrets.signPkcs8);
+    dhPriv = await importAgreement(secrets.dhPkcs8);
+  }
   return {
-    signPriv: signing.privateKey,
+    signPriv,
     signPub,
-    agreements: { 0: { priv: agreement.priv, pub: agreement.pub } },
+    agreements: { 0: { priv: dhPriv, pub: agreement.pub } },
     dhEpoch: 0,
     dhPub: agreement.pub,
     dhSig: agreement.sig,
     fingerprint: await fingerprint(signPub),
+    secrets,
   };
+}
+
+/** Rebuild usable (non-extractable) keys from a recovery bundle. */
+export async function importIdentityKeys({ signPkcs8, dhPkcs8, signPub, dhPub }) {
+  return {
+    signPriv: await importSigning(signPkcs8),
+    signPub,
+    agreements: { 0: { priv: await importAgreement(dhPkcs8), pub: dhPub } },
+    dhEpoch: 0,
+    fingerprint: await fingerprint(signPub),
+  };
+}
+
+// ---- recovery files ----
+const RECOVERY_ITERATIONS = 600000;
+
+async function recoveryKey(password, salt, iterations) {
+  const material = await subtle.importKey('raw', enc.encode(password.normalize('NFKC')), 'PBKDF2', false, ['deriveKey']);
+  return subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, material, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+
+/** Seal a recovery bundle with a password (PBKDF2-SHA-256, then AES-256-GCM). */
+export async function sealRecovery(password, bundle) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await recoveryKey(password, salt, RECOVERY_ITERATIONS);
+  const data = await subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode('linkora-recovery-v1') }, key, enc.encode(JSON.stringify(bundle)));
+  return { app: 'linkora-recovery', v: 1, iterations: RECOVERY_ITERATIONS, salt: toB64(salt), iv: toB64(iv), data: toB64(data) };
+}
+
+/** Open a recovery file. Throws when the password is wrong or the file was altered. */
+export async function openRecovery(password, file) {
+  if (file?.app !== 'linkora-recovery' || file.v !== 1) throw new Error('not a recovery file');
+  const iterations = Math.min(Math.max(Number(file.iterations) || 0, 100000), 5000000);
+  const key = await recoveryKey(password, fromB64(file.salt), iterations);
+  const plain = await subtle.decrypt({ name: 'AES-GCM', iv: fromB64(file.iv), additionalData: enc.encode('linkora-recovery-v1') }, key, fromB64(file.data));
+  return JSON.parse(dec.decode(plain));
 }
 
 /** A new agreement key for the next epoch, signed by the unchanged signing key. */

@@ -1,6 +1,6 @@
 // LINKORA service worker: offline app shell, notifications, Web Push.
 // It never caches or inspects API traffic, and it stores no messages.
-const CACHE = 'linkora-shell-v5';
+const CACHE = 'linkora-shell-v6';
 const SHELL = [
   './', 'index.html', 'create.html', 'join.html', 'app.html', 'privacy.html', 'about.html', 'manifest.webmanifest',
   'assets/css/tokens.css', 'assets/css/app.css', 'assets/css/chat.css',
@@ -8,7 +8,7 @@ const SHELL = [
   'assets/js/theme-init.js', 'assets/js/config.js', 'assets/js/shell.js', 'assets/js/ui.js', 'assets/js/codes.js',
   'assets/js/names.js', 'assets/js/store.js', 'assets/js/crypto.js', 'assets/js/api.js', 'assets/js/realtime.js',
   'assets/js/engine.js', 'assets/js/media.js', 'assets/js/notify.js', 'assets/js/pwa.js', 'assets/js/entry.js',
-  'assets/js/create.js', 'assets/js/join.js', 'assets/js/app.js', 'assets/js/sheets.js', 'assets/js/landing.js',
+  'assets/js/create.js', 'assets/js/join.js', 'assets/js/app.js', 'assets/js/sheets.js', 'assets/js/landing.js', 'assets/js/restore.js', 'restore.html',
 ];
 
 self.addEventListener('install', (event) => {

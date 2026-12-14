@@ -89,3 +89,28 @@ a limit or expiry, or revoke the code once the expected people have joined.
 - **Deletion.** "Delete for everyone" cannot reach devices that never reconnect, or
   undo screenshots and saved copies.
 - **No independent audit** has been performed.
+
+## Recovery files
+
+History and keys live only in the browser, so a browser that clears its data loses the
+conversation. To survive that, a person can set a **recovery password** when creating or
+joining. LINKORA then downloads a recovery file once.
+
+- Contents: the device's two private keys, its session token, and the identifiers needed
+  to reconnect (and, for a creator, the access code). No messages.
+- Protection: the bundle is encrypted with AES-256-GCM under a key derived from the
+  password with PBKDF2-SHA-256 (600,000 iterations, random salt). The file is never
+  uploaded; restoring happens entirely on the device.
+- To make the file, the keys are generated exportable, exported once, and immediately
+  re-imported as non-extractable for everyday use. Without a recovery password, keys are
+  never exportable at any point.
+
+Trade-offs to be clear about:
+
+- Anyone who holds the file **and** the password can act as that person in the
+  conversation. A weak password makes the file the weak point.
+- Restoring brings back access, not history: earlier messages stay on the device that had them.
+- If the file is restored on a second device while the first still works, both receive
+  messages and each message lands on whichever asks first.
+- Refreshing the encryption key is switched off for conversations with a recovery file,
+  because the file holds the original key.

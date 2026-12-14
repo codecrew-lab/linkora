@@ -1,8 +1,8 @@
 import { normalizeCode, formatCode, CODE_MIN } from './codes.js';
 import { validateName } from './names.js';
 import { describeError } from './api.js';
-import { enter, warnIfOffline, noteExisting } from './entry.js';
-import { setBusy, fieldError, showNotice, codeCells } from './ui.js';
+import { enter, warnIfOffline, noteExisting, readRecoveryPassword, recoveryFileName } from './entry.js';
+import { setBusy, fieldError, showNotice, codeCells, downloadBlob } from './ui.js';
 import { registerServiceWorker } from './pwa.js';
 
 registerServiceWorker();
@@ -53,12 +53,20 @@ form.addEventListener('submit', async (e) => {
   fieldError($('name-err'), name.ok ? '' : name.error, nameInput);
   if (!codeOk) { codeInput.focus(); return; }
   if (!name.ok) { nameInput.focus(); return; }
+  const recovery = readRecoveryPassword($('recovery'));
+  fieldError($('recovery-err'), recovery.error || '', $('recovery'));
+  if (recovery.error) { $('recovery').focus(); return; }
 
   setBusy(button, true);
   let wait = 0;
   try {
-    const identity = await enter('join', { code, displayName: name.value });
-    location.replace(`app.html?s=${identity.spaceId}`);
+    const identity = await enter('join', { code, displayName: name.value, recoveryPassword: recovery.value });
+    if (identity.recoveryFile) {
+      downloadBlob(identity.recoveryFile, recoveryFileName());
+      setTimeout(() => location.replace(`app.html?s=${identity.spaceId}`), 1200); // let the download start first
+    } else {
+      location.replace(`app.html?s=${identity.spaceId}`);
+    }
     return;
   } catch (err) {
     if (err.code === 'code_invalid') {

@@ -1,8 +1,8 @@
 import { generateCode, formatCode, checkCustomCode, normalizeCode } from './codes.js';
 import { validateName } from './names.js';
 import { describeError, rpc } from './api.js';
-import { enter, warnIfOffline, inviteLink, noteExisting } from './entry.js';
-import { toast, copyText, setBusy, fieldError, showNotice, codeCells } from './ui.js';
+import { enter, warnIfOffline, inviteLink, noteExisting, readRecoveryPassword, recoveryFileName } from './entry.js';
+import { toast, copyText, setBusy, fieldError, showNotice, codeCells, downloadBlob, icon } from './ui.js';
 import { registerServiceWorker } from './pwa.js';
 import { db } from './store.js';
 
@@ -76,13 +76,16 @@ form.addEventListener('submit', async (e) => {
   fieldError($('lasts-err'), expiry.ok ? '' : 'Choose a date and time in the future.');
   if (!name.ok) { nameInput.focus(); return; }
   if (!expiry.ok) { $('lasts-at').focus(); return; }
+  const recovery = readRecoveryPassword($('recovery'));
+  fieldError($('recovery-err'), recovery.error || '', $('recovery'));
+  if (recovery.error) { $('recovery').focus(); return; }
 
   const button = $('submit');
   setBusy(button, true);
   try {
     let identity;
     for (let tries = 0; ; tries++) {
-      try { identity = await enter('create', { code, displayName: name.value }); break; } catch (err) {
+      try { identity = await enter('create', { code, displayName: name.value, recoveryPassword: recovery.value }); break; } catch (err) {
         // A generated code that is already in use is simply replaced; the person never sees the clash.
         if (err.code !== 'code_unavailable' || mode() !== 'auto' || tries >= 8) throw err;
         code = normalizeCode(generateCode());
@@ -94,7 +97,8 @@ form.addEventListener('submit', async (e) => {
       try {
         const r = await rpc('space_manage', { p_token: identity.token, p_action: 'policy', p_args: { expiresAt: expiry.at, maxParticipants: null, singleUse: false } });
         identity.codePolicy = r.code;
-        await db.put('identities', identity);
+        const { recoveryFile: _file, ...stored } = identity;
+        await db.put('identities', stored);
       } catch {
         lasts = 'The expiry could not be saved, so the code is permanent for now. Set it in Conversation management.';
       }
@@ -119,6 +123,14 @@ form.addEventListener('submit', async (e) => {
 });
 
 function showSuccess(identity, lasts) {
+  if (identity.recoveryFile) {
+    const save = () => downloadBlob(identity.recoveryFile, recoveryFileName());
+    save();
+    const box = $('recovery-done');
+    box.hidden = false;
+    box.innerHTML = `${icon('shield')}<div><strong>Your recovery file was downloaded.</strong> Keep it somewhere safe together with your password. Anyone with both can open your inbox. <a href="#" id="recovery-again">Download it again</a></div>`;
+    $('recovery-again').addEventListener('click', (e) => { e.preventDefault(); save(); });
+  }
   $('final-lasts').textContent = lasts;
   const shown = formatCode(identity.code);
   $('form-view').hidden = true;

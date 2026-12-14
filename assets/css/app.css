@@ -625,3 +625,7 @@ h1, h2, h3, .wordmark, .btn { font-feature-settings: "ss03", "cv11", "calt", "ca
 .resume { margin-top: var(--space-5); animation: fade-up 620ms var(--ease) 280ms both; }
 .notice-info { border-color: var(--accent-line); background: var(--accent-soft); }
 .notice-info .icon { color: var(--accent); }
+.opt { font-weight: 400; color: var(--text-3); font-size: var(--text-xs); margin-left: 6px; }
+.file-input { padding: 11px 14px; height: auto; cursor: pointer; }
+.file-input::file-selector-button { margin-right: 12px; padding: 6px 12px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface-2); color: var(--text); font: inherit; font-size: var(--text-sm); cursor: pointer; }
+.gate-card a.muted { text-decoration: underline; text-underline-offset: 3px; font-size: var(--text-sm); }

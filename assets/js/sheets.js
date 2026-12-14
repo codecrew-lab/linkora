@@ -282,9 +282,9 @@ export async function settingsSheet(engine, after) {
       <div class="kv"><span>Device key fingerprint</span><span class="mono">${id.fingerprint}</span></div>
       <div class="kv"><span>Encryption key version</span><span>${id.dhEpoch + 1}</span></div>
       <div class="kv"><span>Storage protected from automatic clean-up</span><span id="st-persist">${persisted ? 'Yes' : 'Not yet'}</span></div>
-      <p>Your private keys were created in this browser and cannot be exported. Refreshing the key replaces the one used for new messages.</p>
+      <p>${id.recovery ? 'You saved a recovery file for this conversation. Keep it and its password safe: together they open this conversation on any device. Key refresh is turned off because it would make that file useless.' : 'Your private keys were created in this browser and cannot be exported. Refreshing the key replaces the one used for new messages. No recovery file exists for this conversation, so if this browser forgets it, it cannot be restored.'}</p>
       <div class="btn-row">
-        <button class="btn" type="button" id="st-rotate" ${dead ? 'disabled' : ''}>${icon('refresh')}Refresh encryption key</button>
+        <button class="btn" type="button" id="st-rotate" ${dead || id.recovery ? 'disabled' : ''}>${icon('refresh')}Refresh encryption key</button>
         <button class="btn" type="button" id="st-keep"${persisted ? ' hidden' : ''}>Protect storage</button>
       </div>
     </div>
