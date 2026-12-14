@@ -2,7 +2,7 @@ import { normalizeCode, formatCode, CODE_MIN } from './codes.js';
 import { validateName } from './names.js';
 import { describeError } from './api.js';
 import { enter, warnIfOffline } from './entry.js';
-import { setBusy, fieldError, showNotice } from './ui.js';
+import { setBusy, fieldError, showNotice, codeCells } from './ui.js';
 import { registerServiceWorker } from './pwa.js';
 
 registerServiceWorker();
@@ -25,6 +25,7 @@ if (fromLink) {
 
 codeInput.addEventListener('input', () => { codeInput.value = normalizeCode(codeInput.value).slice(0, CODE_MIN); fieldError($('code-err'), '', codeInput); });
 nameInput.addEventListener('input', () => fieldError($('name-err'), '', nameInput));
+codeCells(codeInput);
 
 // Slow repeated guesses on this device. The server enforces the real limit.
 let failures = 0;

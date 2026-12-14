@@ -37,13 +37,22 @@ if (header) {
 const footer = document.querySelector('[data-shell="footer"]');
 if (footer) {
   footer.innerHTML = `
-    <div class="wrap">
-      <span>© 2026 LINKORA. Communication without boundaries.</span>
-      <nav aria-label="Footer">
-        <a href="create.html">Create</a>
-        <a href="join.html">Join</a>
-        <a href="about.html">About</a>
-        <a href="privacy.html">Privacy</a>
-      </nav>
-    </div>`;
+    <div class="wrap footer-grid">
+      <div class="footer-brand">
+        ${logo}
+        <p>Communication without boundaries. Private, end-to-end encrypted conversations with nothing to sign up for.</p>
+      </div>
+      <nav aria-label="Product"><h2>Product</h2><a href="create.html">Create a conversation</a><a href="join.html">Join a conversation</a><a href="app.html">Open my conversations</a></nav>
+      <nav aria-label="About"><h2>About</h2><a href="about.html">About LINKORA</a><a href="privacy.html">Privacy</a></nav>
+    </div>
+    <div class="wrap footer-base"><span>© 2026 LINKORA</span><span>${icon('lock')}End-to-end encrypted</span></div>`;
 }
+
+// A soft light follows the pointer across cards.
+document.querySelectorAll('.option, .tile, .card, .cta, .faq details').forEach((el) => {
+  el.addEventListener('pointermove', (e) => {
+    const r = el.getBoundingClientRect();
+    el.style.setProperty('--mx', `${e.clientX - r.left}px`);
+    el.style.setProperty('--my', `${e.clientY - r.top}px`);
+  });
+});

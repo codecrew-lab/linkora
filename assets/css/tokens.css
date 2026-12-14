@@ -1,7 +1,15 @@
+@font-face {
+  font-family: "Inter";
+  src: url("../fonts/InterVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* LINKORA design tokens. Every colour, radius, shadow and space used in the
    product comes from here. Dark is the default; light overrides below. */
 :root {
-  --font-sans: "Segoe UI Variable Display", "Segoe UI Variable", "SF Pro Display", -apple-system,
+  --font-sans: "Inter", "Segoe UI Variable Display", "Segoe UI Variable", "SF Pro Display", -apple-system,
     BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: "Cascadia Mono", "SF Mono", ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace;
 

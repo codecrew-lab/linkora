@@ -2,7 +2,7 @@ import { generateCode, formatCode, checkCustomCode, normalizeCode } from './code
 import { validateName } from './names.js';
 import { describeError, rpc } from './api.js';
 import { enter, warnIfOffline, inviteLink } from './entry.js';
-import { toast, copyText, setBusy, fieldError, showNotice } from './ui.js';
+import { toast, copyText, setBusy, fieldError, showNotice, codeCells } from './ui.js';
 import { registerServiceWorker } from './pwa.js';
 import { db } from './store.js';
 
@@ -32,6 +32,7 @@ form.addEventListener('change', (e) => {
 });
 customInput.addEventListener('input', () => { customInput.value = normalizeCode(customInput.value).slice(0, 5); renderChecks(); fieldError($('code-err'), '', customInput); });
 nameInput.addEventListener('input', () => { fieldError($('name-err'), '', nameInput); renderChecks(); });
+codeCells(customInput);
 $('regen').addEventListener('click', () => {
   autoCode.textContent = generateCode();
   autoCode.classList.remove('tick');

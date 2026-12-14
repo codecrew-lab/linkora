@@ -56,6 +56,30 @@ export function showNotice(el, kind, html) {
   el.hidden = false;
 }
 
+/** Show a code input as a row of single-digit boxes. The real input stays on top, invisible, so typing, paste and autofill all work. */
+export function codeCells(input, length = 5) {
+  const wrap = document.createElement('div');
+  wrap.className = 'otp';
+  const cells = document.createElement('div');
+  cells.className = 'otp-cells';
+  cells.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i < length; i++) cells.append(document.createElement('span'));
+  input.before(wrap);
+  wrap.append(cells, input);
+  input.classList.add('otp-input');
+  const paint = () => {
+    const v = input.value;
+    [...cells.children].forEach((c, i) => {
+      c.textContent = v[i] || '';
+      c.classList.toggle('filled', !!v[i]);
+      c.classList.toggle('active', i === Math.min(v.length, length - 1));
+    });
+  };
+  input.addEventListener('input', paint);
+  paint();
+  return paint;
+}
+
 export function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }

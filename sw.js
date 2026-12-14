@@ -1,10 +1,10 @@
 // LINKORA service worker: offline app shell, notifications, Web Push.
 // It never caches or inspects API traffic, and it stores no messages.
-const CACHE = 'linkora-shell-v3';
+const CACHE = 'linkora-shell-v4';
 const SHELL = [
   './', 'index.html', 'create.html', 'join.html', 'app.html', 'privacy.html', 'about.html', 'manifest.webmanifest',
   'assets/css/tokens.css', 'assets/css/app.css', 'assets/css/chat.css',
-  'assets/img/icons.svg', 'assets/img/favicon.svg', 'assets/img/icon-192.png', 'assets/img/icon-512.png',
+  'assets/fonts/InterVariable.woff2', 'assets/img/icons.svg', 'assets/img/favicon.svg', 'assets/img/icon-192.png', 'assets/img/icon-512.png',
   'assets/js/theme-init.js', 'assets/js/config.js', 'assets/js/shell.js', 'assets/js/ui.js', 'assets/js/codes.js',
   'assets/js/names.js', 'assets/js/store.js', 'assets/js/crypto.js', 'assets/js/api.js', 'assets/js/realtime.js',
   'assets/js/engine.js', 'assets/js/media.js', 'assets/js/notify.js', 'assets/js/pwa.js', 'assets/js/entry.js',

@@ -43,6 +43,10 @@ Preview data is stored in `.preview/data.json`; delete that folder to reset.
 | `tools/preview-server.mjs` | Local preview backend |
 | `docs/` | Service contract, security design, design system, test status |
 
+## Credits
+
+Typeface: Inter by Rasmus Andersson, SIL Open Font License 1.1, self-hosted in `assets/fonts/`.
+
 ## What is verified and what is not
 
 See `docs/status.md`. In short: the whole product is tested end to end in a real browser
