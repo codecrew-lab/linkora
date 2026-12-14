@@ -74,7 +74,7 @@ function gate(kind) {
   };
   const [title, text, actions] = views[kind];
   $('gate-card').innerHTML = `<span class="option-icon">${icon(kind === 'none' ? 'lock' : 'alert')}</span><h1>${title}</h1><p>${text}</p>
-    ${actions ? '<div class="gate-actions"><a class="btn btn-primary" href="create.html">Create a conversation</a><a class="btn" href="join.html">Join a conversation</a></div><p><a class="muted" href="restore.html">Had a conversation here before? Restore it from a recovery file</a></p>' : ''}`;
+    ${actions ? '<div class="gate-actions"><a class="btn btn-primary" href="create.html">Create a conversation</a><a class="btn" href="join.html">Join a conversation</a></div><p><a class="muted" href="restore.html">Had a conversation here before? Sign back in</a></p>' : ''}`;
 }
 
 // ---------- inbox ----------

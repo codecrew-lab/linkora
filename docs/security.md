@@ -114,3 +114,22 @@ Trade-offs to be clear about:
   messages and each message lands on whichever asks first.
 - Refreshing the encryption key is switched off for conversations with a recovery file,
   because the file holds the original key.
+
+## Signing back in with a code and password
+
+Migration `0003_linkora_recovery.sql` adds a server-side copy of the same sealed bundle,
+so a person can sign back in with their access code and password and no file.
+
+- One PBKDF2-SHA-256 derivation (600,000 iterations, salt bound to the code) produces 64
+  bytes: the first half is a **lookup id**, the second half is the **AES-256-GCM key**.
+- The device encrypts the bundle with the key and sends only the lookup id and the
+  ciphertext. The server stores the ciphertext under the SHA-256 of the lookup id.
+- Signing in repeats the derivation, asks for the ciphertext by lookup id, and decrypts
+  it locally. The password and the key never leave the device.
+- `recovery_get` allows 10 attempts per 10 minutes per network address and gives one
+  answer for every miss. Removed members are not returned.
+
+What this changes in the threat model: the server now holds an encrypted copy of the
+device's keys and session. It cannot open it without the password, but anyone who obtains
+the database can try passwords offline, so a weak password is now a real risk for people
+who use this feature. Nothing is stored for people who leave the password empty.

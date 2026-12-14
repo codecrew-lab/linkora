@@ -97,7 +97,7 @@ form.addEventListener('submit', async (e) => {
       try {
         const r = await rpc('space_manage', { p_token: identity.token, p_action: 'policy', p_args: { expiresAt: expiry.at, maxParticipants: null, singleUse: false } });
         identity.codePolicy = r.code;
-        const { recoveryFile: _file, ...stored } = identity;
+        const { recoveryFile: _file, recoveryMode: _mode, ...stored } = identity;
         await db.put('identities', stored);
       } catch {
         lasts = 'The expiry could not be saved, so the code is permanent for now. Set it in Conversation management.';
@@ -123,14 +123,27 @@ form.addEventListener('submit', async (e) => {
 });
 
 function showSuccess(identity, lasts) {
+  showRecovery(identity);
+  finishSuccess(identity, lasts);
+}
+
+function showRecovery(identity) {
   if (identity.recoveryFile) {
     const save = () => downloadBlob(identity.recoveryFile, recoveryFileName());
-    save();
     const box = $('recovery-done');
     box.hidden = false;
+    if (identity.recoveryMode === 'server') {
+      box.innerHTML = `${icon('shield')}<div><strong>Sign-in is set up.</strong> If this browser ever forgets your conversation, choose Sign back in and enter code <strong>${formatCode(identity.code)}</strong> with your password. <a href="#" id="recovery-again">Also download a recovery file</a></div>`;
+      $('recovery-again').addEventListener('click', (e) => { e.preventDefault(); save(); });
+      return;
+    }
+    save();
     box.innerHTML = `${icon('shield')}<div><strong>Your recovery file was downloaded.</strong> Keep it somewhere safe together with your password. Anyone with both can open your inbox. <a href="#" id="recovery-again">Download it again</a></div>`;
     $('recovery-again').addEventListener('click', (e) => { e.preventDefault(); save(); });
   }
+}
+
+function finishSuccess(identity, lasts) {
   $('final-lasts').textContent = lasts;
   const shown = formatCode(identity.code);
   $('form-view').hidden = true;

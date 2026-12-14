@@ -112,6 +112,33 @@ export async function sealRecovery(password, bundle) {
   return { app: 'linkora-recovery', v: 1, iterations: RECOVERY_ITERATIONS, salt: toB64(salt), iv: toB64(iv), data: toB64(data) };
 }
 
+/**
+ * Keys for signing back in with a code and password. One slow derivation gives two
+ * independent halves: a lookup id the server may see, and an encryption key it never sees.
+ */
+export async function vaultKeys(code, password) {
+  const material = await subtle.importKey('raw', enc.encode(password.normalize('NFKC')), 'PBKDF2', false, ['deriveBits']);
+  const bits = new Uint8Array(await subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(`linkora-vault-v1|${code}`), iterations: RECOVERY_ITERATIONS }, material, 512));
+  const key = await subtle.importKey('raw', bits.slice(32), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  return { lookup: toB64u(bits.slice(0, 32)), key };
+}
+
+export async function sealVault(key, bundle) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode('linkora-vault-v1') }, key, enc.encode(JSON.stringify(bundle))));
+  const out = new Uint8Array(12 + ct.length);
+  out.set(iv);
+  out.set(ct, 12);
+  return toB64(out);
+}
+
+export async function openVault(key, data) {
+  const raw = fromB64(data);
+  const plain = await subtle.decrypt({ name: 'AES-GCM', iv: raw.subarray(0, 12), additionalData: enc.encode('linkora-vault-v1') }, key, raw.subarray(12));
+  return JSON.parse(dec.decode(plain));
+}
+
 /** Open a recovery file. Throws when the password is wrong or the file was altered. */
 export async function openRecovery(password, file) {
   if (file?.app !== 'linkora-recovery' || file.v !== 1) throw new Error('not a recovery file');

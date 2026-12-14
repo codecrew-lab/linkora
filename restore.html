@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="assets/css/tokens.css">
 <link rel="stylesheet" href="assets/css/app.css">
 <script src="assets/js/theme-init.js"></script>
-<title>Restore a conversation — LINKORA</title>
+<title>Sign back in — LINKORA</title>
 <meta name="description" content="Restore a LINKORA conversation from a recovery file.">
 </head>
 <body>
@@ -27,31 +27,40 @@
 <main id="main" class="wrap">
   <div class="form-shell">
     <div class="form-aside">
-      <p class="kicker">Restore</p>
-      <h1>Restore a conversation</h1>
-      <p>If this browser forgot your conversation, bring it back with the recovery file you saved and its password.</p>
+      <p class="kicker">Sign back in</p>
+      <h1>Get back into your conversation</h1>
+      <p>If this browser forgot your conversation, sign back in with your access code and the password you set.</p>
       <ol class="steps">
-        <li><div><strong>Choose your recovery file</strong><span>The file LINKORA downloaded when you created or joined.</span></div></li>
-        <li><div><strong>Enter your recovery password</strong><span>The one you set at that time.</span></div></li>
+        <li><div><strong>Your access code</strong><span>The 5-digit code you created or joined with.</span></div></li>
+        <li><div><strong>Your password</strong><span>The one you set at that time.</span></div></li>
         <li><div><strong>Carry on</strong><span>New messages arrive here. Earlier messages stay on the device that had them.</span></div></li>
       </ol>
-      <p class="switch-link">No recovery file? <a href="join.html">Join again with a code</a></p>
+      <p class="switch-link">Never set a password? <a href="join.html">Join again with a code</a></p>
     </div>
     <div class="card">
       <form class="form" id="restore-form" novalidate>
         <div class="notice" id="form-notice" hidden></div>
-        <div class="field">
+        <div class="seg">
+          <label><input type="radio" name="mode" value="code" checked><span>Code and password</span></label>
+          <label><input type="radio" name="mode" value="file"><span>Recovery file</span></label>
+        </div>
+        <div class="field" id="pane-code">
+          <label for="code">Access code</label>
+          <input class="input mono" id="code" maxlength="5" inputmode="numeric" pattern="[0-9]*" autocomplete="off" spellcheck="false" aria-describedby="code-err">
+          <p class="error" id="code-err" role="alert" hidden></p>
+        </div>
+        <div class="field" id="pane-file" hidden>
           <label for="file">Recovery file</label>
           <input class="input file-input" id="file" type="file" accept=".json,application/json" aria-describedby="file-err">
           <p class="error" id="file-err" role="alert" hidden></p>
         </div>
         <div class="field">
-          <label for="password">Recovery password</label>
+          <label for="password">Password</label>
           <input class="input" id="password" type="password" autocomplete="current-password" maxlength="128" aria-describedby="password-err">
           <p class="error" id="password-err" role="alert" hidden></p>
         </div>
-        <button class="btn btn-primary btn-lg btn-block" id="submit" type="submit">Restore Conversation</button>
-        <p class="fineprint">The file is opened on this device only. It is never uploaded.</p>
+        <button class="btn btn-primary btn-lg btn-block" id="submit" type="submit">Sign Back In</button>
+        <p class="fineprint">Your password never leaves this device. It unlocks your keys here.</p>
       </form>
     </div>
   </div>

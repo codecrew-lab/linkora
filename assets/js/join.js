@@ -61,7 +61,7 @@ form.addEventListener('submit', async (e) => {
   let wait = 0;
   try {
     const identity = await enter('join', { code, displayName: name.value, recoveryPassword: recovery.value });
-    if (identity.recoveryFile) {
+    if (identity.recoveryMode === 'file') {
       downloadBlob(identity.recoveryFile, recoveryFileName());
       setTimeout(() => location.replace(`app.html?s=${identity.spaceId}`), 1200); // let the download start first
     } else {

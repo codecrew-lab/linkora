@@ -380,6 +380,34 @@ const fns = {
     return { ended: true };
   },
 
+  recovery_put(a) {
+    const { m, fail } = auth(a.p_token);
+    if (fail) return fail;
+    if (!/^[A-Za-z0-9_-]{40,64}$/.test(a.p_lookup || '') || typeof a.p_data !== 'string' || a.p_data.length < 100 || a.p_data.length > 8192) return err('bad_request');
+    db.vaults = db.vaults || {};
+    const h = sha(a.p_lookup);
+    if (db.vaults[h] && db.vaults[h].memberId !== m.id) return err('unavailable');
+    for (const [k, v] of Object.entries(db.vaults)) if (v.memberId === m.id) delete db.vaults[k];
+    db.vaults[h] = { memberId: m.id, data: a.p_data };
+    return { stored: true };
+  },
+
+  recovery_get(a, ip) {
+    const wait = limit(`recover:${ip}`, 10, 600);
+    if (wait) return err('rate_limited', { retryAfter: wait });
+    const v = (db.vaults || {})[sha(a.p_lookup || '')];
+    const m = v && db.members[v.memberId];
+    if (!m || m.revokedAt) return err('not_found');
+    return { data: v.data };
+  },
+
+  recovery_delete(a) {
+    const { m, fail } = auth(a.p_token);
+    if (fail) return fail;
+    for (const [k, v] of Object.entries(db.vaults || {})) if (v.memberId === m.id) delete db.vaults[k];
+    return { removed: true };
+  },
+
   push_subscribe(a) {
     const { m, fail } = auth(a.p_token);
     if (fail) return fail;

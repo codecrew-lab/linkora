@@ -44,6 +44,7 @@ export async function rpc(fn, args, { timeout = 20000 } = {}) {
   let data = null;
   try { data = await res.json(); } catch { /* handled below */ }
   if (res.status === 429) throw new ApiError('rate_limited', { retryAfter: Number(res.headers.get('Retry-After')) || null });
+  if (res.status === 404) throw new ApiError('unsupported'); // the backend does not have this function
   if (!res.ok) throw new ApiError(res.status >= 500 ? 'server' : 'bad_request');
   if (!data || typeof data !== 'object') throw new ApiError('bad_response');
   if (typeof data.error === 'string') throw new ApiError(data.error, { retryAfter: data.retryAfter });

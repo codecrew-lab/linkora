@@ -1,7 +1,7 @@
 // Shared by the Create and Join screens: device identity, the server call,
 // and saving the result on this device.
-import { createSpace, joinSpace, isConfigured } from './api.js';
-import { createIdentityKeys, randomToken, uuid, sealRecovery } from './crypto.js';
+import { createSpace, joinSpace, isConfigured, rpc } from './api.js';
+import { createIdentityKeys, randomToken, uuid, sealRecovery, vaultKeys, sealVault } from './crypto.js';
 import { db, requestPersistence, listIdentities } from './store.js';
 import { showNotice } from './ui.js';
 
@@ -40,17 +40,29 @@ export async function enter(mode, { code, displayName, recoveryPassword = '' }) 
   attempt = null;
   requestPersistence();
 
-  // The recovery file holds this device's keys and session, sealed with the password.
-  // It is built once, here, and handed to the person; LINKORA keeps no copy of it.
+  // A password makes the conversation recoverable. The bundle (this device's keys and
+  // session) is sealed with keys derived from the password, then:
+  //   - stored on the server, so code + password signs back in from any browser, and
+  //   - offered as a recovery file, which also works when the server copy is unavailable.
   let recoveryFile = null;
+  let recoveryMode = null;
   if (recoveryPassword) {
-    const sealed = await sealRecovery(recoveryPassword, {
+    const bundle = {
       spaceId: identity.spaceId, role: identity.role, memberId: identity.memberId, displayName, token, channel: identity.channel,
       code: identity.code, signPub: keys.signPub, dhPub: keys.dhPub, createdAt: identity.createdAt, ...keys.secrets,
-    });
-    recoveryFile = new Blob([JSON.stringify(sealed)], { type: 'application/json' });
+    };
+    recoveryFile = new Blob([JSON.stringify(await sealRecovery(recoveryPassword, bundle))], { type: 'application/json' });
+    recoveryMode = 'file';
+    try {
+      const vault = await vaultKeys(code, recoveryPassword);
+      await rpc('recovery_put', { p_token: token, p_lookup: vault.lookup, p_data: await sealVault(vault.key, bundle) });
+      recoveryMode = 'server';
+    } catch { /* no sign-in support on this backend, or it refused: the file still works */ }
+    identity.recovery = recoveryMode;
+    identity.recoveryCode = code;
+    await db.put('identities', identity);
   }
-  return Object.assign(identity, { recoveryFile });
+  return Object.assign(identity, { recoveryFile, recoveryMode });
 }
 
 /** Say so up front when this copy has no server to talk to. */
