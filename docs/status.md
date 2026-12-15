@@ -57,6 +57,15 @@ Differences found between the live backend and `0001_linkora.sql` in this repo:
 Not verified live: server-side expiry of queued packets and attachments, rate limits,
 Web Push delivery, behaviour under simultaneous joins.
 
+## Added on 15 December 2026, verified on the local preview only
+
+- **Sign back in with code and password** (`0003_linkora_recovery.sql`): 19 of 19 checks.
+- **Group conversations** (`0004_linkora_groups.sql`): 32 of 32 checks, covering create, chosen
+  members only, messages, photo, reaction, delete, outsider refused, removal with a new key,
+  adding later, leaving, deleting, and private conversations staying private.
+- Neither migration has been run on the live Supabase project yet. Until they are, the live
+  site hides the group button and uses recovery files instead of code-and-password sign-in.
+
 ## Written but not yet verified
 
 - **`0001_linkora.sql` as written** has not been executed anywhere; the live project runs a different build of the same API.

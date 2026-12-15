@@ -181,6 +181,10 @@ export async function safetyNumber(signPubA, signPubB) {
 
 // ---- conversation keys and packets ----
 
+/** A fresh random 256-bit key (used for group conversations), as text. */
+export const randomKey = () => toB64u(crypto.getRandomValues(new Uint8Array(32)));
+export const importAesKey = (b64) => subtle.importKey('raw', fromB64(b64), 'AES-GCM', false, ['encrypt', 'decrypt']);
+
 /** AES-256-GCM key shared by exactly the two devices of one conversation, for one pair of key epochs. */
 export async function deriveConversationKey(myPrivate, peerDhPub, conversationId, ownerEpoch, participantEpoch) {
   const peer = await subtle.importKey('raw', fromB64(peerDhPub), { name: 'ECDH', namedCurve: 'P-256' }, false, []);

@@ -126,6 +126,22 @@ function convFor(m, convId) {
   return { c, peer };
 }
 
+const groupJson = (g) => ({
+  id: g.id, channel: g.channel, ownerId: g.ownerId,
+  members: g.members.filter((id) => db.members[id] && !db.members[id].revokedAt).map((id) => ({ memberId: id, displayName: db.members[id].displayName })),
+});
+// Only people who have a private conversation with the owner can be added.
+function groupAdd(g, ids) {
+  for (const id of ids || []) {
+    const p = db.members[id];
+    const ok = p && !p.revokedAt && p.spaceId === g.spaceId && Object.values(db.convs).some((c) => c.participantId === id);
+    if (ok && !g.members.includes(id)) g.members.push(id);
+  }
+}
+function groupPoke(g) {
+  for (const res of listeners.get(`g:${g.channel}`) || []) res.write('data: {"t":"poke"}\n\n');
+}
+
 const fns = {
   space_create(a, ip) {
     const wait = limit(`create:${ip}`, 10, 3600);
@@ -380,6 +396,110 @@ const fns = {
     return { ended: true };
   },
 
+  // ---- groups (mirrors supabase/migrations/0004_linkora_groups.sql) ----
+  group_create(a) {
+    const { m, s, fail } = auth(a.p_token);
+    if (fail) return fail;
+    if (m.role !== 'owner') return err('forbidden');
+    if (!isUuid(a.p_id)) return err('bad_request');
+    db.groups = db.groups || {};
+    let g = db.groups[a.p_id];
+    if (g) return g.ownerId === m.id ? groupJson(g) : err('bad_request');
+    g = db.groups[a.p_id] = { id: a.p_id, spaceId: s.id, ownerId: m.id, channel: crypto.randomBytes(32).toString('hex'), members: [m.id], createdAt: now() };
+    groupAdd(g, a.p_members);
+    return groupJson(g);
+  },
+
+  group_update(a) {
+    const { m, fail } = auth(a.p_token);
+    if (fail) return fail;
+    const g = (db.groups || {})[a.p_group];
+    if (!g || g.ownerId !== m.id) return err('forbidden');
+    groupAdd(g, a.p_add);
+    const gone = new Set((a.p_remove || []).filter((id) => id !== m.id));
+    g.members = g.members.filter((id) => !gone.has(id));
+    db.gpackets = (db.gpackets || []).filter((p) => !(p.groupId === g.id && gone.has(p.recipientId)));
+    groupPoke(g);
+    return groupJson(g);
+  },
+
+  group_delete(a) {
+    const { m, fail } = auth(a.p_token);
+    if (fail) return fail;
+    const g = (db.groups || {})[a.p_group];
+    if (!g || g.ownerId !== m.id) return err('forbidden');
+    delete db.groups[g.id];
+    db.gpackets = (db.gpackets || []).filter((p) => p.groupId !== g.id);
+    for (const [id, b] of Object.entries(db.gblobs || {})) if (b.groupId === g.id) delete db.gblobs[id];
+    groupPoke(g);
+    return { deleted: true };
+  },
+
+  group_leave(a) {
+    const { m, fail } = auth(a.p_token);
+    if (fail) return fail;
+    const g = (db.groups || {})[a.p_group];
+    if (!g || g.ownerId === m.id) return err('forbidden');
+    g.members = g.members.filter((id) => id !== m.id);
+    db.gpackets = (db.gpackets || []).filter((p) => !(p.groupId === g.id && p.recipientId === m.id));
+    groupPoke(g);
+    return { left: true };
+  },
+
+  group_send(a) {
+    const { m, fail } = auth(a.p_token);
+    if (fail) return fail;
+    if (!isUuid(a.p_id) || typeof a.p_body !== 'string') return err('bad_request');
+    if (a.p_body.length > MAX_PACKET) return err('too_large');
+    const g = (db.groups || {})[a.p_group];
+    if (!g || !g.members.includes(m.id)) return err('not_member');
+    db.gpackets = db.gpackets || [];
+    if (db.gpackets.some((p) => p.id === a.p_id && p.senderId === m.id)) return { id: a.p_id, createdAt: iso(now()) };
+    const ttl = Math.min(Math.max(Number(a.p_ttl) || MAX_QUEUE_SECONDS, 60), MAX_QUEUE_SECONDS);
+    for (const id of g.members) {
+      if (id === m.id || !db.members[id] || db.members[id].revokedAt) continue;
+      db.gpackets.push({ id: a.p_id, groupId: g.id, senderId: m.id, recipientId: id, body: a.p_body, createdAt: now(), expiresAt: now() + ttl * 1000 });
+    }
+    groupPoke(g);
+    return { id: a.p_id, createdAt: iso(now()) };
+  },
+
+  group_sync(a) {
+    const { m, fail } = auth(a.p_token);
+    if (fail) return fail;
+    const acks = new Set(a.p_ack || []);
+    db.gpackets = (db.gpackets || []).filter((p) => !(p.recipientId === m.id && (acks.has(p.id) || p.expiresAt < now())));
+    const mine = db.gpackets.filter((p) => p.recipientId === m.id).sort((x, y) => x.createdAt - y.createdAt);
+    return {
+      groups: Object.values(db.groups || {}).filter((g) => g.members.includes(m.id)).map(groupJson),
+      packets: mine.slice(0, 100).map((p) => ({ id: p.id, groupId: p.groupId, senderId: p.senderId, body: p.body, createdAt: iso(p.createdAt) })),
+      more: mine.length > 100,
+      serverTime: iso(now()),
+    };
+  },
+
+  group_blob_put(a) {
+    const { m, fail } = auth(a.p_token);
+    if (fail) return fail;
+    if (!isUuid(a.p_id) || typeof a.p_data !== 'string') return err('bad_request');
+    if (a.p_data.length > MAX_BLOB) return err('too_large');
+    const g = (db.groups || {})[a.p_group];
+    if (!g || !g.members.includes(m.id)) return err('not_member');
+    db.gblobs = db.gblobs || {};
+    if (db.gblobs[a.p_id] && db.gblobs[a.p_id].uploaderId !== m.id) return err('bad_request');
+    db.gblobs[a.p_id] = { groupId: g.id, uploaderId: m.id, data: a.p_data, expiresAt: now() + 7 * 86400000 };
+    return { id: a.p_id };
+  },
+
+  group_blob_get(a) {
+    const { m, fail } = auth(a.p_token);
+    if (fail) return fail;
+    const b = (db.gblobs || {})[a.p_id];
+    const g = b && (db.groups || {})[b.groupId];
+    if (!b || !g || b.expiresAt < now() || !g.members.includes(m.id)) return err('not_found');
+    return { data: b.data };
+  },
+
   recovery_put(a) {
     const { m, fail } = auth(a.p_token);
     if (fail) return fail;
@@ -460,7 +580,8 @@ const server = http.createServer((req, res) => {
 
   if (req.method === 'GET' && url.pathname === '/events') {
     const channel = url.searchParams.get('channel') || '';
-    if (!Object.values(db.members).some((m) => m.channel === channel)) return json(res, 404, {});
+    const known = Object.values(db.members).some((m) => m.channel === channel) || Object.values(db.groups || {}).some((g) => `g:${g.channel}` === channel);
+    if (!known) return json(res, 404, {});
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
     res.write('retry: 2000\n\n');
     if (!listeners.has(channel)) listeners.set(channel, new Set());

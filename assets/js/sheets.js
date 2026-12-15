@@ -64,6 +64,47 @@ export function confirmSheet({ title, body, confirm, danger = false, check = '' 
   });
 }
 
+/** Ask for one line of text. Resolves with the trimmed text, or null. */
+export function promptSheet({ title, label, value = '', confirm = 'Save', max = 40 }) {
+  return new Promise((resolve) => {
+    let answer = null;
+    openSheet(title, `
+      <div class="field"><label for="pr-text">${escapeHtml(label)}</label><input class="input" id="pr-text" maxlength="${max}" value="${escapeHtml(value)}" autocomplete="off"></div>
+      <div class="btn-row"><button class="btn" type="button" data-close>Cancel</button><button class="btn btn-primary" type="button" id="pr-ok">${escapeHtml(confirm)}</button></div>`,
+      { closed: () => resolve(answer) });
+    const done = () => { const v = q('#pr-text').value.replace(/\s+/g, ' ').trim(); if (v.length < 2) return toast('Use at least 2 characters.'); answer = v; return sheet.close(); };
+    q('#pr-ok').addEventListener('click', done);
+    q('#pr-text').addEventListener('keydown', (e) => { if (e.key === 'Enter') done(); });
+    q('#pr-text').select();
+  });
+}
+
+/** Create a group (no conv) or add people to one (conv given). Resolves { name, ids } or null. */
+export function groupSheet(engine, conv = null) {
+  return new Promise((resolve) => {
+    let answer = null;
+    const inGroup = new Set((conv?.members || []).map((m) => m.memberId));
+    const people = engine.sortedConvs().filter((c) => !c.group && !c.peer.revokedAt && !c.keyWarning && !inGroup.has(c.peer.memberId));
+    openSheet(conv ? `Add people to ${conv.name}` : 'New group', people.length ? `
+      ${conv ? '' : '<div class="field"><label for="gr-name">Group name</label><input class="input" id="gr-name" maxlength="40" placeholder="e.g. Project team" autocomplete="off"></div>'}
+      <div class="group"><h3>${conv ? 'People you can add' : 'Choose members'}</h3>
+        <div class="pick">${people.map((c) => `<label class="pick-row"><input type="checkbox" value="${c.peer.memberId}"><span>${escapeHtml(c.peer.displayName)}</span></label>`).join('')}</div>
+        <p>Members of a group can see each other's names and everything sent in the group. Their private conversations with you stay private.</p></div>
+      <div class="btn-row"><button class="btn" type="button" data-close>Cancel</button><button class="btn btn-primary" type="button" id="gr-ok">${conv ? 'Add' : 'Create group'}</button></div>`
+      : `<p class="muted">${conv ? 'Everyone in your inbox is already in this group.' : 'Nobody has joined your inbox yet. Share your access code first, then group the people who join.'}</p>`,
+      { closed: () => resolve(answer) });
+    q('#gr-ok')?.addEventListener('click', () => {
+      const ids = [...sheet.querySelectorAll('.pick-row input:checked')].map((i) => i.value);
+      const name = conv ? conv.name : q('#gr-name').value.replace(/\s+/g, ' ').trim();
+      if (!conv && name.length < 2) return toast('Give the group a name.');
+      if (!ids.length) return toast('Choose at least one person.');
+      answer = { name, ids };
+      return sheet.close();
+    });
+    q('#gr-name')?.focus();
+  });
+}
+
 // ---------- attachment preview ----------
 
 export function attachSheet(prepared) {

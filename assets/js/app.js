@@ -9,7 +9,7 @@ import { prepareFile, Recorder, waveformSvg, formatBytes, formatDuration, canPla
 import { showNotification, setBadge } from './notify.js';
 import { registerServiceWorker } from './pwa.js';
 import { inviteLink } from './entry.js';
-import { openSheet, confirmSheet, attachSheet, imageSheet, forwardSheet, codeSheet, settingsSheet } from './sheets.js';
+import { openSheet, confirmSheet, attachSheet, imageSheet, forwardSheet, codeSheet, settingsSheet, groupSheet, promptSheet } from './sheets.js';
 
 registerServiceWorker();
 const $ = (id) => document.getElementById(id);
@@ -35,7 +35,12 @@ const esc = escapeHtml;
 const initials = (name) => (name.match(/\p{L}|\p{N}/gu) || ['?']).slice(0, 1).join('').toUpperCase() +
   ((name.trim().split(/\s+/)[1] || '').match(/\p{L}|\p{N}/u)?.[0] || '').toUpperCase();
 const hue = (name) => [...name].reduce((a, c) => (a * 31 + c.codePointAt(0)) >>> 0, 7) % 6;
-const avatar = (conv, cls = '') => `<span class="avatar ${cls} av-${hue(conv.peer.displayName)}${engine.online(conv) ? ' on' : ''}">${esc(initials(conv.peer.displayName))}</span>`;
+const avatar = (conv, cls = '') => `<span class="avatar ${cls} av-${hue(conv.peer.displayName)}${conv.group ? ' grp' : ''}${engine.online(conv) ? ' on' : ''}">${esc(initials(conv.peer.displayName))}</span>`;
+/** Display name of a group member, as this device knows it. */
+const memberName = (conv, id) => (id === engine.me ? 'You' : conv.members?.find((x) => x.memberId === id)?.displayName || 'Former member');
+const nameOf = (conv, id) => (conv.group ? memberName(conv, id) : id === engine.me ? 'You' : conv.peer.displayName);
+const firstPrivate = () => engine.sortedConvs().find((c) => !c.group) || engine.sortedConvs()[0];
+const listsOn = () => engine.isOwner || engine.groupConvs().length > 0;
 const clock = (ts) => new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const dayKey = (ts) => new Date(ts).toDateString();
 function dayLabel(ts) {
@@ -51,6 +56,7 @@ function listTime(ts) {
   return dayKey(ts) === dayKey(Date.now()) ? clock(ts) : new Date(ts).toLocaleDateString([], { day: 'numeric', month: 'short' });
 }
 function lastSeen(conv) {
+  if (conv.group) return conv.peer.revokedAt ? 'You are no longer in this group' : `${conv.members.length} member${conv.members.length === 1 ? '' : 's'}`;
   if (conv.peer.revokedAt) return engine.isOwner ? 'No longer in this conversation' : 'Unavailable';
   if (state.typing.has(conv.id)) return 'typing…';
   if (engine.online(conv)) return 'Online';
@@ -79,6 +85,8 @@ function gate(kind) {
 
 // ---------- inbox ----------
 function renderList() {
+  app.dataset.lists = listsOn() ? 'on' : 'off';
+  $('btn-group').hidden = !(engine.isOwner && engine.groupsOn && !engine.ended);
   const id = engine.identity;
   $('me-name').textContent = id.displayName;
   const all = engine.sortedConvs();
@@ -96,7 +104,7 @@ function renderList() {
       ${avatar(c)}
       <span class="conv-name">${esc(c.peer.displayName)}</span>
       <span class="conv-time">${listTime(c.lastTs)}</span>
-      <span class="conv-prev${typing ? ' is-typing' : ''}">${typing ? 'typing…' : c.peer.revokedAt ? 'No longer in this conversation' : esc(c.lastPreview || 'Joined. Say hello.')}</span>
+      <span class="conv-prev${typing ? ' is-typing' : ''}">${typing ? 'typing…' : c.peer.revokedAt ? (c.group ? 'No longer in this group' : 'No longer in this conversation') : esc(c.lastPreview || (c.group ? 'Group created.' : 'Joined. Say hello.'))}</span>
       ${c.unread ? `<span class="badge${bump ? ' new' : ''}" aria-label="${c.unread} unread">${c.unread > 99 ? '99+' : c.unread}</span>` : '<span></span>'}
     </button>`;
   }).join('');
@@ -112,6 +120,92 @@ function renderList() {
       <button class="btn btn-primary" type="button" data-share-code>${icon('share')}Share invitation</button>` : ''}`;
   }
   setBadge(all.reduce((n, c) => n + (c.unread || 0), 0));
+}
+
+// ---------- groups ----------
+async function newGroup() {
+  const picked = await groupSheet(engine);
+  if (!picked) return;
+  try {
+    const conv = await engine.createGroup(picked.name, picked.ids);
+    toast(`Group ${conv.name} created`);
+    openConv(conv.id);
+  } catch (err) {
+    toast(err.code === 'too_many' ? 'You have reached the limit of 50 groups.' : 'The group could not be created.');
+  }
+}
+
+function renderGroupDetails(c, el) {
+  const mine = c.ownerId === engine.me;
+  const active = !c.peer.revokedAt && !engine.ended;
+  el.innerHTML = `
+    <div class="details-head"><span>Group details</span><button class="icon-btn" type="button" data-details-close aria-label="Close details">${icon('x')}</button></div>
+    <div class="details-who">${avatar(c, 'lg')}<strong>${esc(c.name)}</strong><span>Group · ${esc(lastSeen(c))}</span></div>
+    <div class="block"><h3>${icon('users')}Members</h3>
+      <div class="rows">${c.members.map((m) => `<div class="member"><span class="avatar xs av-${hue(m.displayName)}">${esc(initials(m.displayName))}</span>
+        <span class="member-name">${esc(m.memberId === engine.me ? `${m.displayName} (you)` : m.displayName)}${m.memberId === c.ownerId ? '<small>Creator</small>' : ''}</span>
+        ${mine && active && m.memberId !== engine.me ? `<button class="icon-btn" type="button" data-gact="remove" data-member="${m.memberId}" aria-label="Remove ${esc(m.displayName)} from the group">${icon('x')}</button>` : ''}</div>`).join('')}</div>
+      ${mine && active ? `<button class="row-btn" type="button" data-gact="add">${icon('plus')}Add people</button>
+        <button class="row-btn" type="button" data-gact="rename">${icon('edit')}Rename group</button>` : ''}</div>
+    <div class="block"><h3>${icon('shield')}End-to-end encrypted</h3>
+      <p>Only the members of this group can read it. Everyone here can see each other's names and messages. The group key is made on the creator's device and passed to each member inside their private conversation.</p></div>
+    <div class="block"><h3>${icon('device')}Stored on this device</h3>
+      <p>This history exists only in this browser. Clearing browser data or losing the device removes it permanently.</p>
+      <div class="rows">
+        <button class="row-btn" type="button" data-detail="search">${icon('search')}Search this group</button>
+        <button class="row-btn danger" type="button" data-detail="clear">${icon('trash')}Clear history for me</button>
+        ${mine ? `<button class="row-btn danger" type="button" data-gact="delete">${icon('x')}Delete group</button>`
+          : `<button class="row-btn danger" type="button" data-gact="leave">${icon('x')}${active ? 'Leave group' : 'Remove from this device'}</button>`}
+      </div></div>`;
+  return null;
+}
+
+async function groupAction(act, memberId) {
+  const c = state.conv;
+  if (!c?.group) return;
+  try {
+    if (act === 'add') {
+      const picked = await groupSheet(engine, c);
+      if (picked?.ids.length) { await engine.updateGroup(c, { add: picked.ids }); toast('Added to the group'); }
+    } else if (act === 'rename') {
+      const name = await promptSheet({ title: 'Rename group', label: 'Group name', value: c.name, confirm: 'Save' });
+      if (name && name !== c.name) { await engine.updateGroup(c, { name }); toast('Group renamed'); }
+    } else if (act === 'remove') {
+      const who = memberName(c, memberId);
+      if (await confirmSheet({ title: `Remove ${esc(who)} from the group?`, danger: true, confirm: 'Remove', body: 'They stop receiving new group messages. Messages already on their device stay there. Their private conversation with you is not affected.' })) {
+        await engine.updateGroup(c, { remove: [memberId] });
+        toast('Removed from the group');
+      }
+    } else if (act === 'delete') {
+      if (await confirmSheet({ title: 'Delete this group?', danger: true, confirm: 'Delete group', body: 'The group closes for everyone and its history is removed from this device. Messages already on other people\'s devices stay there. Private conversations are not affected.' })) {
+        state.conv = null; state.detailsOpen = false;
+        await engine.deleteGroup(c);
+        closeChat();
+        toast('Group deleted');
+      }
+    } else if (act === 'leave') {
+      if (await confirmSheet({ title: 'Leave this group?', danger: true, confirm: 'Leave', body: 'You stop receiving messages from this group and its history is removed from this device. Your private conversation is not affected.' })) {
+        state.conv = null; state.detailsOpen = false;
+        await engine.leaveGroup(c);
+        closeChat();
+        toast('You left the group');
+      }
+    }
+  } catch {
+    toast('That could not be done right now.');
+  }
+  if (state.conv) renderDetails();
+}
+
+/** Back to the list after the open conversation went away. */
+function closeChat() {
+  renderDetails();
+  $('chat-main').hidden = true;
+  $('chat-empty').hidden = false;
+  app.dataset.pane = 'list';
+  renderEmptyChat();
+  renderList();
+  if (!engine.isOwner && engine.convs.size) openConv(firstPrivate().id);
 }
 
 function renderEmptyChat() {
@@ -157,7 +251,7 @@ async function openConv(id) {
 function renderHeader() {
   const c = state.conv;
   if (!c) return;
-  $('peer-avatar').className = `avatar sm av-${hue(c.peer.displayName)}${engine.online(c) ? ' on' : ''}`;
+  $('peer-avatar').className = `avatar sm av-${hue(c.peer.displayName)}${c.group ? ' grp' : ''}${engine.online(c) ? ' on' : ''}`;
   $('peer-avatar').textContent = initials(c.peer.displayName);
   $('peer-name').textContent = c.peer.displayName;
   const status = $('peer-status');
@@ -177,6 +271,8 @@ function renderHeader() {
   } else if (c.keyWarning) {
     danger = true;
     text = 'The encryption key for this person could not be verified. Sending is blocked to protect you.';
+  } else if (c.group && c.peer.revokedAt) {
+    text = 'You are no longer in this group. The history stays on this device.';
   } else if (c.peer.revokedAt) {
     text = engine.isOwner ? `${c.peer.displayName} is no longer in this conversation. The history stays on this device.` : 'This conversation has ended.';
   } else if (engine.net === 'offline') {
@@ -186,7 +282,7 @@ function renderHeader() {
   banner.className = `banner${danger ? ' danger' : ''}`;
   banner.innerHTML = text ? `${icon('alert')}<span>${esc(text)}</span>` : '';
   $('composer').setAttribute('aria-disabled', String(!canSend()));
-  $('btn-settings-2').hidden = engine.isOwner && matchMedia('(min-width: 761px)').matches;
+  $('btn-settings-2').hidden = listsOn() && matchMedia('(min-width: 761px)').matches;
 }
 
 async function loadMessages({ stick = false, keep = false } = {}) {
@@ -262,7 +358,7 @@ function contentHtml(m) {
 function quoteHtml(m) {
   if (!m.replyTo) return '';
   const r = state.byId.get(m.replyTo);
-  const who = r ? (r.mine ? 'You' : state.conv.peer.displayName) : 'Earlier message';
+  const who = r ? nameOf(state.conv, r.from) : 'Earlier message';
   const what = r ? (r.deleted ? 'Message deleted' : r.body || { image: 'Photo', voice: 'Voice message', file: r.att?.name }[r.type] || '') : 'Not loaded on screen';
   return `<button class="quote" type="button" data-act="jump" data-target="${m.replyTo}"><strong>${esc(who)}</strong><span>${esc(what)}</span></button>`;
 }
@@ -286,12 +382,13 @@ function renderMessages() {
     const reacts = Object.entries(m.reactions || {});
     html += `<div class="msg ${m.mine ? 'out' : 'in'}${grouped ? ' grouped' : ''}${fresh ? ' new' : ''}${moved ? ' status-change' : ''}" data-id="${m.id}">
       <div class="bubble">
+        ${c.group && !m.mine && !grouped ? `<span class="sender tx-${hue(memberName(c, m.from))}">${esc(memberName(c, m.from))}</span>` : ''}
         ${m.pinned ? `<span class="pin-tag">${icon('pin')}Pinned</span>` : ''}${m.fwd && !m.deleted ? `<span class="fwd">${icon('forward')}Forwarded</span>` : ''}
         ${m.deleted ? '' : quoteHtml(m)}${contentHtml(m)}
         <span class="meta">${m.edited && !m.deleted ? 'edited · ' : ''}${m.exp ? `${icon('clock')}` : ''}${clock(m.ts)}${statusIcon(m)}</span>
       </div>
       <button class="icon-btn msg-more" type="button" data-act="menu" aria-label="Message actions">${icon('dots')}</button>
-      ${reacts.length ? `<div class="reacts">${reacts.map(([who, e]) => `<button class="react${who === engine.me ? ' mine' : ''}${firstDraw || drawn.reacts.has(`${m.id}${who}${e}`) ? '' : ' new'}" type="button" data-act="unreact" title="${who === engine.me ? 'You' : esc(c.peer.displayName)}">${esc(e)}</button>`).join('')}</div>` : ''}
+      ${reacts.length ? `<div class="reacts">${reacts.map(([who, e]) => `<button class="react${who === engine.me ? ' mine' : ''}${firstDraw || drawn.reacts.has(`${m.id}${who}${e}`) ? '' : ' new'}" type="button" data-act="unreact" title="${esc(nameOf(c, who))}">${esc(e)}</button>`).join('')}</div>` : ''}
     </div>`;
     prev = m;
   }
@@ -395,7 +492,7 @@ function openMenu(m, anchor) {
   if (live && m.body) items.push(['copy', 'copytext', 'Copy text']);
   if (live && m.mine && m.type === 'text' && canSend() && m.status !== 'failed') items.push(['edit', 'edit', 'Edit']);
   if (live && canSend()) items.push(['pin', 'pin', m.pinned ? 'Unpin' : 'Pin']);
-  if (live && engine.isOwner && engine.convs.size > 1 && m.status !== 'failed') items.push(['forward', 'forward', 'Forward']);
+  if (live && engine.convs.size > 1 && m.status !== 'failed') items.push(['forward', 'forward', 'Forward']);
   if (live && m.att) items.push(['download', 'download', 'Download']);
   if (m.mine && m.status === 'failed') items.push(['retry', 'refresh', 'Try sending again']);
   items.push(['del-me', 'trash', 'Clear for me']);
@@ -452,7 +549,7 @@ function renderContext() {
   const m = state.editing || state.reply;
   $('context').hidden = !m;
   if (!m) return;
-  $('context-title').textContent = state.editing ? 'Editing message' : `Replying to ${m.mine ? 'yourself' : state.conv.peer.displayName}`;
+  $('context-title').textContent = state.editing ? 'Editing message' : `Replying to ${m.mine ? 'yourself' : nameOf(state.conv, m.from)}`;
   $('context-text').textContent = m.body || { image: 'Photo', voice: 'Voice message', file: m.att?.name }[m.type] || '';
 }
 async function sendText() {
@@ -528,6 +625,7 @@ async function renderDetails() {
   app.classList.toggle('has-details', state.detailsOpen && !!c);
   el.hidden = !state.detailsOpen || !c;
   if (el.hidden) return;
+  if (c.group) return renderGroupDetails(c, el);
   const safety = await engine.safety(c);
   const ret = engine.identity.retentionSeconds;
   el.innerHTML = `
@@ -592,6 +690,7 @@ function wire() {
     }
   });
   $('btn-code').addEventListener('click', () => codeSheet(engine));
+  $('btn-group').addEventListener('click', newGroup);
   document.querySelectorAll('[data-open="settings"]').forEach((b) => b.addEventListener('click', () => settingsSheet(engine)));
   $('btn-back').addEventListener('click', () => { app.dataset.pane = 'list'; state.detailsOpen = false; renderDetails(); });
   $('btn-details').addEventListener('click', () => { state.detailsOpen = !state.detailsOpen; renderDetails(); });
@@ -599,6 +698,8 @@ function wire() {
     if (e.target.closest('[data-details-close]')) { state.detailsOpen = false; renderDetails(); }
     const d = e.target.closest('[data-detail]');
     if (d) detailAction(d.dataset.detail);
+    const g = e.target.closest('[data-gact]');
+    if (g) groupAction(g.dataset.gact, g.dataset.member);
   });
   $('btn-search').addEventListener('click', () => toggleSearch($('chat-search').hidden));
   $('search-close').addEventListener('click', () => toggleSearch(false));
@@ -708,7 +809,7 @@ function bindEngine() {
     renderList();
     renderHeader();
     if (!state.conv) {
-      if (!engine.isOwner && engine.convs.size) openConv(engine.sortedConvs()[0].id); else renderEmptyChat();
+      if (!engine.isOwner && engine.convs.size) openConv(firstPrivate().id); else renderEmptyChat();
     }
   });
   engine.addEventListener('msgs', (e) => { if (state.conv?.id === e.detail.conv) loadMessages(); });
@@ -722,8 +823,9 @@ function bindEngine() {
       loadMessages().then(() => { if (stick) { toBottom(); engine.markRead(conv); } });
     } else {
       const s = engine.identity.settings || {};
-      alertUser('LINKORA', s.showSender ? `New message from ${c.peer.displayName}` : 'You have a new message.', `linkora-${conv}`);
-      if (!document.hidden && state.conv?.id !== conv) toast(`New message from ${c.peer.displayName}`);
+      const where = c.group ? `in ${c.name}` : `from ${c.peer.displayName}`;
+      alertUser('LINKORA', s.showSender ? `New message ${where}` : 'You have a new message.', `linkora-${conv}`);
+      if (!document.hidden && state.conv?.id !== conv) toast(`New message ${where}`);
     }
     void msg;
   });
@@ -744,6 +846,11 @@ function bindEngine() {
   engine.addEventListener('alert', (e) => {
     toast(e.detail.text);
     if (!e.detail.quiet) alertUser('LINKORA security alert', 'Open LINKORA to review a change to an encryption key.', 'linkora-security');
+    renderHeader();
+  });
+  engine.addEventListener('group', (e) => {
+    toast(e.detail.text);
+    alertUser('LINKORA', 'There is a change in one of your groups.', 'linkora-group');
     renderHeader();
   });
   engine.addEventListener('joined', (e) => {
@@ -774,7 +881,7 @@ async function boot() {
   app.hidden = false;
   await engine.start();
   renderList();
-  if (!engine.isOwner && engine.convs.size && !state.conv) await openConv(engine.sortedConvs()[0].id);
+  if (!engine.isOwner && engine.convs.size && !state.conv) await openConv(firstPrivate().id);
   if (engine.ended) renderHeader();
   if (location.hash === '#code' && engine.isOwner) { history.replaceState(null, '', location.pathname + location.search); codeSheet(engine); }
   return null;

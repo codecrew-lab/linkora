@@ -133,3 +133,33 @@ What this changes in the threat model: the server now holds an encrypted copy of
 device's keys and session. It cannot open it without the password, but anyone who obtains
 the database can try passwords offline, so a weak password is now a real risk for people
 who use this feature. Nothing is stored for people who leave the password empty.
+
+## Group conversations
+
+Migration `0004_linkora_groups.sql` adds groups that the space owner forms from people
+already in their inbox. Private one-to-one conversations are unchanged.
+
+- **Key.** The owner's device generates a random AES-256 key for the group and sends it
+  to each chosen member inside that member's existing end-to-end encrypted private
+  conversation. The server never sees the key, and it does not store the group name.
+- **Messages.** Every group packet is sealed with AES-256-GCM under the group key, with
+  `groupId|senderId|packetId` as authenticated data. The server queues one ciphertext row
+  per recipient and deletes it when that recipient confirms receipt. Attachments are
+  encrypted the same way as in private conversations and kept 7 days so each member can fetch them.
+- **Membership.** Only the owner can create a group, add or remove people, or delete it,
+  and only people who have a private conversation with that owner can be added. The
+  server refuses sends and reads from anyone who is not a current member.
+- **Removal.** When someone is removed or leaves, the owner's device makes a new key and
+  sends it to the remaining members, so later messages cannot be read with the old key.
+
+Differences from private conversations, stated plainly:
+
+- Members of a group see each other's display names and everything sent in the group.
+- The sender shown on a group message is the member the **server** recorded as the
+  sender. A dishonest server could mislabel who sent a group message; it still could not
+  read or forge the content. (Private conversations do not have this limit, because only
+  two devices hold each key.)
+- New keys are issued by the owner's device. If the owner is offline when someone leaves,
+  the group keeps using the previous key until the owner's device is next online.
+- A member added later cannot read messages sent before they were added.
+- There are no per-person read ticks in groups.
