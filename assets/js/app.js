@@ -197,6 +197,26 @@ async function groupAction(act, memberId) {
   if (state.conv) renderDetails();
 }
 
+/** Leave whatever is open: a group (stay in the private conversation) or the whole conversation. */
+async function leaveCurrent() {
+  const c = state.conv;
+  if (!c || engine.isOwner) return null;
+  if (c.group) return groupAction('leave');
+  const ok = await confirmSheet({
+    title: 'Leave this conversation?', danger: true, confirm: 'Leave',
+    body: 'You will no longer receive messages here, and any groups you are in with this creator end for you too. To come back you would need to join again with a code, as a new participant.',
+    check: 'Also erase the history on this device',
+  });
+  if (!ok) return null;
+  try {
+    await engine.end({ wipe: ok.checked });
+    location.href = 'index.html?home=1';
+  } catch {
+    toast('That could not be done right now.');
+  }
+  return null;
+}
+
 /** Back to the list after the open conversation went away. */
 function closeChat() {
   renderDetails();
@@ -282,6 +302,11 @@ function renderHeader() {
   banner.className = `banner${danger ? ' danger' : ''}`;
   banner.innerHTML = text ? `${icon('alert')}<span>${esc(text)}</span>` : '';
   $('composer').setAttribute('aria-disabled', String(!canSend()));
+  // Leaving is offered to people who joined: a private conversation, or a group they do not own.
+  const canLeave = !engine.isOwner && !engine.ended && (!c.group || !c.peer.revokedAt);
+  $('btn-leave').hidden = !canLeave;
+  $('btn-leave').title = c.group ? 'Leave group' : 'Leave conversation';
+  $('btn-leave').setAttribute('aria-label', $('btn-leave').title);
   $('btn-settings-2').hidden = listsOn() && matchMedia('(min-width: 761px)').matches;
 }
 
@@ -645,6 +670,7 @@ async function renderDetails() {
       <div class="rows">
         <button class="row-btn" type="button" data-detail="search">${icon('search')}Search this conversation</button>
         <button class="row-btn danger" type="button" data-detail="clear">${icon('trash')}Clear history for me</button>
+        ${!engine.isOwner && !engine.ended ? `<button class="row-btn danger" type="button" data-detail="leave">${icon('exit')}Leave conversation</button>` : ''}
         ${engine.isOwner && !c.peer.revokedAt && !engine.ended ? `<button class="row-btn danger" type="button" data-detail="remove">${icon('x')}Remove ${esc(c.peer.displayName)}'s access</button>` : ''}
       </div></div>`;
 }
@@ -692,12 +718,19 @@ function wire() {
   $('btn-code').addEventListener('click', () => codeSheet(engine));
   $('btn-group').addEventListener('click', newGroup);
   document.querySelectorAll('[data-open="settings"]').forEach((b) => b.addEventListener('click', () => settingsSheet(engine)));
-  $('btn-back').addEventListener('click', () => { app.dataset.pane = 'list'; state.detailsOpen = false; renderDetails(); });
+  // Back: to the list of conversations when there is one, otherwise to the home page.
+  $('btn-back').addEventListener('click', () => {
+    if (!listsOn()) { location.href = 'index.html?home=1'; return; }
+    app.dataset.pane = 'list';
+    state.detailsOpen = false;
+    renderDetails();
+  });
+  $('btn-leave').addEventListener('click', leaveCurrent);
   $('btn-details').addEventListener('click', () => { state.detailsOpen = !state.detailsOpen; renderDetails(); });
   $('details').addEventListener('click', (e) => {
     if (e.target.closest('[data-details-close]')) { state.detailsOpen = false; renderDetails(); }
     const d = e.target.closest('[data-detail]');
-    if (d) detailAction(d.dataset.detail);
+    if (d?.dataset.detail === 'leave') leaveCurrent(); else if (d) detailAction(d.dataset.detail);
     const g = e.target.closest('[data-gact]');
     if (g) groupAction(g.dataset.gact, g.dataset.member);
   });

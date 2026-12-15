@@ -432,3 +432,5 @@ select.input { appearance: none; padding-right: 30px; }
   .app[data-lists="on"][data-pane="chat"] .sidebar { display: none; }
   .app[data-lists="on"] .back { display: inline-grid; }
 }
+.app[data-role="participant"][data-lists="off"] .back { display: inline-grid; }
+#btn-leave:hover { color: var(--danger); background: var(--danger-soft); }
