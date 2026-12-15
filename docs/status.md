@@ -88,3 +88,13 @@ sign-in fails then too because it restores the same session. Fix: have `public.s
 - Attachments use a database table, not Supabase Storage (see `service-contracts.md`).
 - Forward secrecy (a ratchet) is not implemented; keys change only on manual refresh.
 - Group conversations are intentionally out of scope.
+
+## Accounts (15 December 2026)
+
+Migration `0006_linkora_accounts.sql` was applied to the live project. Tested on the published
+site: 40 of 40 checks (sign-up, unique usernames, 5-digit codes, request and accept or decline,
+messaging, sign-in on a second and third device with contacts and groups but no old messages,
+groups between people who are not contacts, isolation, removing a contact, sign out, delete
+account). The create/join/restore pages were removed; their backend functions remain unused.
+Not tested: real phones, two devices of one account open at the same time, forgotten-password
+handling (there is none by design), behaviour when 5-digit codes run out.
