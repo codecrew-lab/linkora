@@ -67,13 +67,13 @@ Web Push delivery, behaviour under simultaneous joins.
   tested on the published site: groups 30 of 30 (the two checks that read the server's
   storage only exist for the local preview), sign-in 19 of 19.
 
-## Known problem on the live backend
+## Session lifetime on the live backend (accepted by the owner, 15 December 2026)
 
 `public.linkora_session` rejects a session once `expires_at` has passed, sessions are created
 with a 30-day lifetime, and nothing extends it. As deployed, every conversation locks its
 owner and participants out 30 days after they created or joined, and code-and-password
 sign-in fails then too because it restores the same session. Fix: have `public.sync` push
-`expires_at` forward on each call. Not applied; it changes an existing live function.
+`expires_at` forward on each call. Not applied: the project owner confirmed the 30-day lifetime is acceptable.
 
 ## Written but not yet verified
 
