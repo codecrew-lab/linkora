@@ -38,4 +38,5 @@
   <symbol id="copytext" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2.500"/><path d="M15 9V6.500A2.500 2.500 0 0 0 12.500 4h-6A2.500 2.500 0 0 0 4 6.500v6A2.500 2.500 0 0 0 6.500 15H9"/></symbol>
   <symbol id="info2" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="3"/><path d="M14.500 5v14"/></symbol>
   <symbol id="exit" viewBox="0 0 24 24"><path d="M10 4H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h3M20 12H9M16 8l4 4-4 4"/></symbol>
+  <symbol id="useradd" viewBox="0 0 24 24"><circle cx="10" cy="8.500" r="3.500"/><path d="M3.500 19.500c.700-3.300 3.200-5 6.500-5 1.600 0 3 .400 4.100 1.200M18 13v6M15 16h6"/></symbol>
 </svg>

@@ -145,7 +145,7 @@ function renderGroupDetails(c, el) {
       <div class="rows">${c.members.map((m) => `<div class="member"><span class="avatar xs av-${hue(m.displayName)}">${esc(initials(m.displayName))}</span>
         <span class="member-name">${esc(m.memberId === engine.me ? `${m.displayName} (you)` : m.displayName)}${m.memberId === c.ownerId ? '<small>Creator</small>' : ''}</span>
         ${mine && active && m.memberId !== engine.me ? `<button class="icon-btn" type="button" data-gact="remove" data-member="${m.memberId}" aria-label="Remove ${esc(m.displayName)} from the group">${icon('x')}</button>` : ''}</div>`).join('')}</div>
-      ${mine && active ? `<button class="row-btn" type="button" data-gact="add">${icon('plus')}Add people</button>
+      ${mine && active ? `<button class="row-btn" type="button" data-gact="add">${icon('useradd')}Add people</button>
         <button class="row-btn" type="button" data-gact="rename">${icon('edit')}Rename group</button>` : ''}</div>
     <div class="block"><h3>${icon('shield')}End-to-end encrypted</h3>
       <p>Only the members of this group can read it. Everyone here can see each other's names and messages. The group key is made on the creator's device and passed to each member inside their private conversation.</p></div>
@@ -305,6 +305,8 @@ function renderHeader() {
   // Leaving is offered to people who joined: a private conversation, or a group they do not own.
   const canLeave = !engine.isOwner && !engine.ended && (!c.group || !c.peer.revokedAt);
   $('btn-leave').hidden = !canLeave;
+  // The creator can add people to a group straight from its header.
+  $('btn-add').hidden = !(c.group && c.ownerId === engine.me && !c.peer.revokedAt && !engine.ended);
   $('btn-leave').title = c.group ? 'Leave group' : 'Leave conversation';
   $('btn-leave').setAttribute('aria-label', $('btn-leave').title);
   $('btn-settings-2').hidden = listsOn() && matchMedia('(min-width: 761px)').matches;
@@ -726,6 +728,7 @@ function wire() {
     renderDetails();
   });
   $('btn-leave').addEventListener('click', leaveCurrent);
+  $('btn-add').addEventListener('click', () => groupAction('add'));
   $('btn-details').addEventListener('click', () => { state.detailsOpen = !state.detailsOpen; renderDetails(); });
   $('details').addEventListener('click', (e) => {
     if (e.target.closest('[data-details-close]')) { state.detailsOpen = false; renderDetails(); }
