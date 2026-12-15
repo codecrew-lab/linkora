@@ -63,8 +63,17 @@ Web Push delivery, behaviour under simultaneous joins.
 - **Group conversations** (`0004_linkora_groups.sql`): 32 of 32 checks, covering create, chosen
   members only, messages, photo, reaction, delete, outsider refused, removal with a new key,
   adding later, leaving, deleting, and private conversations staying private.
-- Neither migration has been run on the live Supabase project yet. Until they are, the live
-  site hides the group button and uses recovery files instead of code-and-password sign-in.
+- Both migrations were applied to the live Supabase project on 15 December 2026 and then
+  tested on the published site: groups 30 of 30 (the two checks that read the server's
+  storage only exist for the local preview), sign-in 19 of 19.
+
+## Known problem on the live backend
+
+`public.linkora_session` rejects a session once `expires_at` has passed, sessions are created
+with a 30-day lifetime, and nothing extends it. As deployed, every conversation locks its
+owner and participants out 30 days after they created or joined, and code-and-password
+sign-in fails then too because it restores the same session. Fix: have `public.sync` push
+`expires_at` forward on each call. Not applied; it changes an existing live function.
 
 ## Written but not yet verified
 
