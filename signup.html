@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
+<meta property="og:type" content="website">
+<meta property="og:title" content="LINKORA">
+<meta property="og:description" content="Private conversations. Communication without boundaries.">
+<meta property="og:image" content="https://codecrew-lab.github.io/linkora/assets/img/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="assets/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
+<meta name="theme-color" content="#090d18">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/img/icon-192.png">
+<link rel="stylesheet" href="assets/css/tokens.css">
+<link rel="stylesheet" href="assets/css/app.css">
+<script src="assets/js/theme-init.js"></script>
+<title>Create an account — LINKORA</title>
+<meta name="description" content="Create a LINKORA account with a username and password.">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header" data-shell="header"></header>
+<main id="main" class="wrap">
+  <div class="form-shell">
+    <div class="form-aside">
+      <p class="kicker">Create account</p>
+      <h1>Create your account</h1>
+      <p>Choose a username and a password. You get a personal 5-digit code that people use to add you.</p>
+      <ol class="steps">
+        <li><div><strong>Your username</strong><span>What your contacts see, and what you sign in with.</span></div></li>
+        <li><div><strong>Your password</strong><span>Unlocks your account on any device. It cannot be reset.</span></div></li>
+        <li><div><strong>Your personal code</strong><span>Share it so people can send you a request.</span></div></li>
+      </ol>
+      <p class="switch-link">Already have an account? <a href="signin.html">Sign in</a></p>
+    </div>
+
+    <div class="card">
+      <div id="form-view">
+        <form class="form" id="signup-form" novalidate>
+          <div class="notice" id="form-notice" hidden></div>
+          <div class="field">
+            <label for="username">Username</label>
+            <input class="input" id="username" maxlength="20" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="3 to 20 letters or numbers" aria-describedby="username-hint username-err">
+            <p class="hint" id="username-hint">Lower-case letters, numbers, dots and underscores. Must be unique.</p>
+            <p class="error" id="username-err" role="alert" hidden></p>
+          </div>
+          <div class="field">
+            <label for="password">Password</label>
+            <input class="input" id="password" type="password" maxlength="128" autocomplete="new-password" placeholder="At least 8 characters" aria-describedby="password-err">
+            <p class="error" id="password-err" role="alert" hidden></p>
+          </div>
+          <div class="field">
+            <label for="password2">Repeat password</label>
+            <input class="input" id="password2" type="password" maxlength="128" autocomplete="new-password" aria-describedby="password2-err">
+            <p class="error" id="password2-err" role="alert" hidden></p>
+          </div>
+          <button class="btn btn-primary btn-lg btn-block" id="submit" type="submit">Create Account</button>
+          <p class="fineprint">Your password cannot be reset by anyone. Keep it somewhere safe.</p>
+        </form>
+      </div>
+
+      <section class="success" id="success" hidden>
+        <span class="success-badge"><svg class="icon" aria-hidden="true"><use href="assets/img/icons.svg#check"/></svg></span>
+        <div>
+          <h2 tabindex="-1">Your account is ready.</h2>
+          <p class="muted">This is your personal code. Give it to people so they can add you.</p>
+        </div>
+        <div class="codebox">
+          <output class="code" id="final-code" aria-label="Your personal code"></output>
+          <button class="icon-btn" type="button" id="copy-final" aria-label="Copy code"><svg class="icon" aria-hidden="true"><use href="assets/img/icons.svg#copy"/></svg></button>
+        </div>
+        <div class="btn-row">
+          <button class="btn" type="button" id="share"><svg class="icon" aria-hidden="true"><use href="assets/img/icons.svg#share"/></svg>Share my code</button>
+          <a class="btn" href="app.html"><svg class="icon" aria-hidden="true"><use href="assets/img/icons.svg#useradd"/></svg>Add a contact</a>
+        </div>
+        <a class="btn btn-primary btn-lg btn-block" id="enter" href="app.html">Open my inbox <svg class="icon" aria-hidden="true"><use href="assets/img/icons.svg#arrow"/></svg></a>
+        <p class="fineprint">Sign in on another device with your username and password.</p>
+      </section>
+    </div>
+  </div>
+</main>
+<footer class="site-footer" data-shell="footer"></footer>
+<script type="module" src="assets/js/shell.js"></script>
+<script type="module" src="assets/js/signup.js"></script>
+</body>
+</html>

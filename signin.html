@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
+<meta property="og:type" content="website">
+<meta property="og:title" content="LINKORA">
+<meta property="og:description" content="Private conversations. Communication without boundaries.">
+<meta property="og:image" content="https://codecrew-lab.github.io/linkora/assets/img/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="assets/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
+<meta name="theme-color" content="#090d18">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/img/icon-192.png">
+<link rel="stylesheet" href="assets/css/tokens.css">
+<link rel="stylesheet" href="assets/css/app.css">
+<script src="assets/js/theme-init.js"></script>
+<title>Sign in — LINKORA</title>
+<meta name="description" content="Sign in to LINKORA with your username and password.">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header" data-shell="header"></header>
+<main id="main" class="wrap">
+  <div class="form-shell">
+    <div class="form-aside">
+      <p class="kicker">Sign in</p>
+      <h1>Sign in</h1>
+      <p>Enter your username and password. Your contacts and groups appear on this device.</p>
+      <ol class="steps">
+        <li><div><strong>Contacts come with you</strong><span>Everyone you added, and your groups.</span></div></li>
+        <li><div><strong>Messages do not</strong><span>Earlier messages stay on the device that received them.</span></div></li>
+        <li><div><strong>Your password stays here</strong><span>It unlocks your keys on this device and is never sent.</span></div></li>
+      </ol>
+      <p class="switch-link">New here? <a href="signup.html">Create an account</a></p>
+    </div>
+
+    <div class="card">
+      <form class="form" id="signin-form" novalidate>
+        <div class="notice" id="form-notice" hidden></div>
+        <div class="field">
+          <label for="username">Username</label>
+          <input class="input" id="username" maxlength="20" autocomplete="username" autocapitalize="none" spellcheck="false" aria-describedby="username-err">
+          <p class="error" id="username-err" role="alert" hidden></p>
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input class="input" id="password" type="password" maxlength="128" autocomplete="current-password" aria-describedby="password-err">
+          <p class="error" id="password-err" role="alert" hidden></p>
+        </div>
+        <button class="btn btn-primary btn-lg btn-block" id="submit" type="submit">Sign In</button>
+        <p class="fineprint">A forgotten password cannot be reset.</p>
+      </form>
+    </div>
+  </div>
+</main>
+<footer class="site-footer" data-shell="footer"></footer>
+<script type="module" src="assets/js/shell.js"></script>
+<script type="module" src="assets/js/signin.js"></script>
+</body>
+</html>

@@ -434,3 +434,14 @@ select.input { appearance: none; padding-right: 30px; }
 }
 .app[data-role="participant"][data-lists="off"] .back { display: inline-grid; }
 #btn-leave:hover { color: var(--danger); background: var(--danger-soft); }
+
+/* ---------- Contact requests ---------- */
+.req-list { padding: 0 var(--space-2) var(--space-2); display: grid; gap: 4px; }
+.req { display: flex; align-items: center; gap: var(--space-2); padding: 8px 10px; border: 1px solid var(--accent-line); border-radius: var(--radius-md); background: var(--accent-soft); animation: fade-up 320ms var(--ease) both; }
+.req.sent { border-color: var(--border); background: transparent; }
+.req-who { flex: 1; min-width: 0; display: grid; font-size: var(--text-sm); }
+.req-who strong { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.req-who small { color: var(--text-3); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.req .btn { min-height: 34px; padding: 0 12px; }
+.req .icon-btn { width: 34px; height: 34px; }
+.req .avatar .icon { width: 15px; height: 15px; color: var(--text-3); }

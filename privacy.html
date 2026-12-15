@@ -29,38 +29,67 @@
   <h1>What LINKORA does with your data</h1>
   <div class="prose">
     <section>
-      <h2>Messages are end-to-end encrypted</h2>
-      <p>Every message, reaction, edit and attachment is encrypted on the sender's device and can be decrypted only on the other device in that conversation. The server relays sealed packets and cannot read them.</p>
+      <h2>What an account is</h2>
+      <p>An account is a username, a password and a personal 5-digit code. There is no email address and no phone number, so LINKORA does not know who you are outside the app.</p>
       <ul>
-        <li>Each device creates its own keys in the browser. <strong>Private keys cannot be exported</strong> and are never sent anywhere.</li>
-        <li>Each conversation has its own key, shared by exactly two devices: the creator's and that one participant's.</li>
+        <li><strong>Your password never leaves your device.</strong> It is turned into keys on your device. The server receives only a value that proves you know it, never the password itself.</li>
+        <li><strong>A forgotten password cannot be reset</strong>, by you or by anyone else, because nobody but you ever has it.</li>
+      </ul>
+    </section>
+    <section>
+      <h2>Nobody can message you without your say</h2>
+      <ul>
+        <li>Your code only lets someone <strong>send you a request</strong>. You see their username and choose to accept or decline.</li>
+        <li>Until you accept, they cannot send you anything and cannot see whether you are online.</li>
+        <li>A person who sends you a request sees only your code, not your username, until you accept.</li>
+        <li>You can remove a contact at any time. After that neither of you can message the other.</li>
+      </ul>
+    </section>
+    <section>
+      <h2>Messages are end-to-end encrypted</h2>
+      <p>Every message, reaction, edit and attachment is encrypted on the sender's device and can be decrypted only on the device of the person, or the members of the group, it was sent to. The server relays sealed packets and cannot read them.</p>
+      <ul>
+        <li>Each private conversation has its own key, shared by exactly two accounts.</li>
+        <li>Each group has its own key, made on the device of the person who created the group and passed to members inside their private conversations.</li>
         <li>Attachments are encrypted with a fresh key per file before upload.</li>
-        <li>Each conversation shows a <strong>safety number</strong>. If both people see the same number, nobody is sitting in between.</li>
+        <li>Each private conversation shows a <strong>safety number</strong>. If both people see the same number, nobody is sitting in between.</li>
       </ul>
     </section>
     <section>
       <h2>Your history lives on your device only</h2>
-      <p>There is no cloud archive. The server holds a sealed packet only until your device confirms it arrived, or until it expires. After that the only copies are on the two devices.</p>
+      <p>There is no cloud archive of messages. The server holds a sealed packet only until your device confirms it arrived, or until it expires. After that the only copies are on the devices that received it.</p>
       <ul>
-        <li>A new device does <strong>not</strong> get your old messages.</li>
-        <li>Clearing browser data, uninstalling the app or losing the device <strong>permanently removes</strong> your history. LINKORA cannot recover it.</li>
+        <li>Signing in on another device brings your <strong>contacts and groups</strong>, not your earlier messages.</li>
+        <li>Clearing browser data, signing out, or losing a device <strong>permanently removes</strong> the history on that device.</li>
         <li>Messages stored on your own device are readable by anyone who can unlock that device and browser.</li>
       </ul>
     </section>
     <section>
-      <h2>What the server can see</h2>
-      <p>To deliver messages the server necessarily knows: which conversation a packet belongs to, its size, when it was sent, display names, and when a device was last online. It never sees message text, file contents or file names.</p>
-    </section>
-    <section>
-      <h2>Access codes</h2>
-      <p>A code only lets someone start a private conversation with the creator. It is not a password and gives no access to anyone else's conversation. The server stores a hash of the code, limits guessing, and gives the same answer for wrong, expired, revoked and full codes.</p>
-    </section>
-    <section>
-      <h2>Deleting messages, honestly</h2>
+      <h2>What the server stores</h2>
       <ul>
-        <li><strong>Clear for me</strong> removes the copy on this device. The other person keeps theirs.</li>
-        <li><strong>Delete for everyone</strong> removes the message from the server queue and asks the other device to delete it. It cannot remove screenshots, copies already saved elsewhere, or reach a device that never comes back online.</li>
-        <li><strong>Automatic expiry</strong>, when the creator turns it on, deletes messages from the queue and from each device when that device next opens LINKORA.</li>
+        <li>Your username, your code, your public keys and when you were last online.</li>
+        <li>Who your contacts are, and which groups you are in. It does not store group names.</li>
+        <li>A locked copy of your private keys that only your password can open. This is what lets you sign in on another device.</li>
+        <li>Sealed messages and files waiting to be delivered, with their size and time.</li>
+      </ul>
+      <p>It never stores message text, file contents, file names, group names or your password.</p>
+    </section>
+    <section>
+      <h2>Who can see what</h2>
+      <ul>
+        <li><strong>Your contacts</strong> see your username, your code and whether you are online.</li>
+        <li><strong>Members of a group you are in</strong> see your username and what you send in that group, even if they are not your contacts.</li>
+        <li><strong>Your contacts cannot see each other</strong>, unless you put them in a group together.</li>
+        <li><strong>Everyone else</strong> sees nothing. Usernames cannot be searched or listed.</li>
+      </ul>
+    </section>
+    <section>
+      <h2>Deleting, honestly</h2>
+      <ul>
+        <li><strong>Clear for me</strong> removes the copy on this device. Other people keep theirs.</li>
+        <li><strong>Delete for everyone</strong> removes the message from the server queue and asks the other devices to delete it. It cannot remove screenshots, copies already saved elsewhere, or reach a device that never comes back online.</li>
+        <li><strong>Sign out</strong> erases the history on that device. Your account stays.</li>
+        <li><strong>Delete account</strong> removes your account, code, contacts and the groups you created from the server. Messages already on other people's devices stay there.</li>
       </ul>
     </section>
     <section>
@@ -71,7 +100,9 @@
       <h2>Limits you should know</h2>
       <ul>
         <li>LINKORA runs in a browser, so you are trusting the code this site serves to you.</li>
-        <li>Keys are long-lived until rotated. You can rotate your key at any time in Settings.</li>
+        <li>Choose a strong password. The locked copy of your keys on the server is only as strong as the password that locks it.</li>
+        <li>If two of your devices are open at once, each new message lands on whichever asks first, not on both.</li>
+        <li>In a group, the name shown on a message is the sender the server recorded. Only members can read or write group messages.</li>
         <li>The cryptography uses standard, well-reviewed building blocks, but LINKORA itself has not had an independent security audit.</li>
       </ul>
     </section>

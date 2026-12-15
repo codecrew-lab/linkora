@@ -21,7 +21,7 @@ if (header) {
       <nav class="nav" aria-label="Main">
         <a href="about.html"${current('about.html')}>About</a>
         <a href="privacy.html"${current('privacy.html')}>Privacy</a>
-        ${page === 'create.html' ? '' : '<a class="btn btn-primary header-cta" href="create.html">Create</a>'}
+        ${page === 'signup.html' ? '' : '<a class="btn btn-primary header-cta" href="signup.html">Get started</a>'}
         <button class="icon-btn theme-toggle" type="button" aria-label="Switch colour theme">
           ${icon('sun', 'i-sun')}${icon('moon', 'i-moon')}
         </button>
@@ -40,9 +40,9 @@ if (footer) {
     <div class="wrap footer-grid">
       <div class="footer-brand">
         ${logo}
-        <p>Communication without boundaries. Private, end-to-end encrypted conversations with nothing to sign up for.</p>
+        <p>Communication without boundaries. Private, end-to-end encrypted conversations with no email or phone number.</p>
       </div>
-      <nav aria-label="Product"><h2>Product</h2><a href="create.html">Create a conversation</a><a href="join.html">Join a conversation</a><a href="app.html">Open my conversations</a></nav>
+      <nav aria-label="Product"><h2>Product</h2><a href="signup.html">Create an account</a><a href="signin.html">Sign in</a><a href="app.html">Open my inbox</a></nav>
       <nav aria-label="About"><h2>About</h2><a href="about.html">About LINKORA</a><a href="privacy.html">Privacy</a></nav>
     </div>
     <div class="wrap footer-base"><span>© 2026 LINKORA</span><span>${icon('lock')}End-to-end encrypted</span></div>`;

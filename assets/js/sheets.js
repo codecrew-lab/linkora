@@ -2,7 +2,7 @@
 // preview, forwarding and the image viewer.
 import { icon, toast, copyText, escapeHtml, setBusy } from './ui.js';
 import { generateCode, formatCode, normalizeCode } from './codes.js';
-import { validateName } from './names.js';
+import { validateName, validateUsername } from './names.js';
 import { inviteLink } from './entry.js';
 import { listIdentities, isPersisted, requestPersistence, db } from './store.js';
 import { notifyPermission, notifySupported, askPermission, enableWebPush, disableWebPush, showNotification } from './notify.js';
@@ -45,7 +45,7 @@ const when = (iso) => new Date(iso).toLocaleString([], { dateStyle: 'medium', ti
 function fail(err) {
   const text = {
     network: 'No connection. Nothing was changed.', rate_limited: 'Too many attempts. Please wait a moment.',
-    code_unavailable: 'That code cannot be used. Try again.', name_invalid: 'That name cannot be used.',
+    code_unavailable: 'That code cannot be used. Try again.', name_invalid: 'That name cannot be used.', name_taken: 'That username is already taken.',
   }[err?.code] || 'That did not work. Nothing was changed.';
   toast(text);
 }
@@ -102,6 +102,45 @@ export function groupSheet(engine, conv = null) {
       return sheet.close();
     });
     q('#gr-name')?.focus();
+  });
+}
+
+// ---------- accounts: my code, add a contact ----------
+
+export function myCodeSheet(engine) {
+  const id = engine.identity;
+  const text = `Add me on LINKORA. My code is ${id.code}.`;
+  openSheet('My code', `
+    <div class="group">
+      <p>Give this code to people you want to talk to. They enter it, you accept their request, and a private conversation opens.</p>
+      <div class="codebox"><output class="code">${escapeHtml(id.code || '')}</output>
+        <button class="icon-btn" type="button" id="mc-copy" aria-label="Copy my code">${icon('copy')}</button></div>
+      <div class="kv"><span>Username</span><span>${escapeHtml(id.displayName)}</span></div>
+      <div class="inline"><button class="btn" type="button" id="mc-share">${icon('share')}Share my code</button></div>
+    </div>`);
+  q('#mc-copy').addEventListener('click', async () => toast((await copyText(id.code)) ? 'Code copied' : 'Could not copy'));
+  q('#mc-share').addEventListener('click', async () => {
+    const data = { title: 'LINKORA', text, url: new URL('index.html', location.href).href };
+    if (navigator.share) { try { await navigator.share(data); } catch { /* closed */ } } else toast((await copyText(`${text} ${data.url}`)) ? 'Copied' : 'Could not copy');
+  });
+}
+
+/** Ask for someone's 5-digit code. Resolves with the code, or null. */
+export function addContactSheet(engine) {
+  return new Promise((resolve) => {
+    let answer = null;
+    openSheet('Add a contact', `
+      <div class="field"><label for="ac-code">Their 5-digit code</label>
+        <input class="input mono" id="ac-code" maxlength="5" inputmode="numeric" pattern="[0-9]*" autocomplete="off" spellcheck="false" placeholder="00000"></div>
+      <p class="hint">They get a request with your username and must accept it before you can talk. Your code is <strong>${escapeHtml(engine.identity.code || '')}</strong>.</p>
+      <div class="btn-row"><button class="btn" type="button" data-close>Cancel</button><button class="btn btn-primary" type="button" id="ac-ok">Send request</button></div>`,
+      { closed: () => resolve(answer) });
+    const input = q('#ac-code');
+    input.addEventListener('input', () => { input.value = normalizeCode(input.value).slice(0, 5); });
+    const done = () => { const v = normalizeCode(input.value); if (v.length !== 5) return toast('Enter all 5 digits.'); answer = v; return sheet.close(); };
+    q('#ac-ok').addEventListener('click', done);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') done(); });
+    input.focus();
   });
 }
 
@@ -293,14 +332,17 @@ export async function settingsSheet(engine, after) {
   const perm = notifyPermission();
   const count = (await db.all('messages')).filter((m) => m.spaceId === id.spaceId).length;
   const dead = !!engine.ended;
+  const acct = id.kind === 'account';
 
   openSheet('Settings', `
     <form class="group" id="st-name">
       <h3>Profile</h3>
-      <div class="field"><label for="st-display">Display name</label>
+      <div class="field"><label for="st-display">${acct ? 'Username' : 'Display name'}</label>
         <div class="inline"><input class="input" id="st-display" maxlength="32" value="${escapeHtml(id.displayName)}" ${dead ? 'disabled' : ''}>
         <button class="btn" type="submit" ${dead ? 'disabled' : ''}>Save</button></div></div>
-      <div class="kv"><span>Role</span><span>${id.role === 'owner' ? 'Creator of this conversation space' : 'Participant'}</span></div>
+      ${acct ? `<div class="kv"><span>Your code</span><span class="mono"><strong>${escapeHtml(id.code || '')}</strong></span></div>
+      <p>People add you with this code. You sign in on another device with your username and password.</p>`
+        : `<div class="kv"><span>Role</span><span>${id.role === 'owner' ? 'Creator of this conversation space' : 'Participant'}</span></div>`}
     </form>
     <div class="group">
       <h3>Appearance</h3>
@@ -323,9 +365,9 @@ export async function settingsSheet(engine, after) {
       <div class="kv"><span>Device key fingerprint</span><span class="mono">${id.fingerprint}</span></div>
       <div class="kv"><span>Encryption key version</span><span>${id.dhEpoch + 1}</span></div>
       <div class="kv"><span>Storage protected from automatic clean-up</span><span id="st-persist">${persisted ? 'Yes' : 'Not yet'}</span></div>
-      <p>${id.recovery === 'server' ? `You can sign back in from any browser with code <strong>${escapeHtml(id.recoveryCode || '')}</strong> and your password. Key refresh is turned off because it would break that sign-in.` : id.recovery ? 'You saved a recovery file for this conversation. Keep it and its password safe: together they open this conversation on any device. Key refresh is turned off because it would make that file useless.' : 'Your private keys were created in this browser and cannot be exported. Refreshing the key replaces the one used for new messages. No recovery file exists for this conversation, so if this browser forgets it, it cannot be restored.'}</p>
+      <p>${acct ? 'Sign in on another phone or browser with your username and password. Your contacts and groups come with you. Messages stay on the device that received them.' : id.recovery === 'server' ? `You can sign back in from any browser with code <strong>${escapeHtml(id.recoveryCode || '')}</strong> and your password. Key refresh is turned off because it would break that sign-in.` : id.recovery ? 'You saved a recovery file for this conversation. Keep it and its password safe: together they open this conversation on any device. Key refresh is turned off because it would make that file useless.' : 'Your private keys were created in this browser and cannot be exported. Refreshing the key replaces the one used for new messages. No recovery file exists for this conversation, so if this browser forgets it, it cannot be restored.'}</p>
       <div class="btn-row">
-        <button class="btn" type="button" id="st-rotate" ${dead || id.recovery ? 'disabled' : ''}>${icon('refresh')}Refresh encryption key</button>
+        <button class="btn" type="button" id="st-rotate" ${dead || id.recovery || acct ? 'disabled hidden' : ''}>${icon('refresh')}Refresh encryption key</button>
         <button class="btn" type="button" id="st-keep"${persisted ? ' hidden' : ''}>Protect storage</button>
       </div>
     </div>
@@ -336,22 +378,36 @@ export async function settingsSheet(engine, after) {
       <p><a class="muted" href="privacy.html">How LINKORA handles your data</a></p>
     </div>
     ${others.length ? `<div class="group"><h3>Other conversations on this device</h3><div class="pick">${others.map((o) => `<a class="row-btn" href="app.html?s=${o.spaceId}">${icon('arrow')}${escapeHtml(o.displayName)} · ${o.role === 'owner' ? 'your inbox' : 'joined'}</a>`).join('')}</div></div>` : ''}
-    <div class="group">
-      <h3>${id.role === 'owner' ? 'Start or join another' : 'Leave'}</h3>
+    ${acct ? `<div class="group">
+      <h3>Account</h3>
+      <p>Signing out removes this account and its message history from this device only. Deleting the account removes it everywhere, with its contacts and groups, and cannot be undone.</p>
+      <div class="btn-row"><button class="btn" type="button" id="st-signout">${icon('exit')}Sign out</button><button class="btn btn-danger" type="button" id="st-delete">Delete account</button></div>
+    </div>` : ''}
+    <div class="group"${acct ? ' hidden' : ''}>
+      <h3>${id.role === 'owner' ? 'Accounts' : 'Leave'}</h3>
       <div class="btn-row">
-        <a class="btn" href="create.html">Create a conversation</a><a class="btn" href="join.html">Join a conversation</a>
+        <a class="btn" href="signup.html">Create an account</a><a class="btn" href="signin.html">Sign in</a>
       </div>
       ${id.role === 'participant' || dead ? `<button class="btn btn-danger" type="button" id="st-leave">${dead ? 'Remove this conversation from this device' : 'Leave this conversation'}</button>` : ''}
     </div>`, { closed: after });
 
   q('#st-name').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const name = validateName(q('#st-display').value);
+    const name = (acct ? validateUsername : validateName)(q('#st-display').value);
     if (!name.ok) return toast(name.error);
     const btn = e.submitter;
     setBusy(btn, true);
     try { await engine.rename(name.value); toast('Name updated'); } catch (err) { fail(err); }
     return setBusy(btn, false);
+  });
+  q('#st-signout')?.addEventListener('click', async () => {
+    if (!(await confirmSheet({ title: 'Sign out on this device?', confirm: 'Sign out', danger: true, body: 'Your message history on this device is erased. Your account, contacts and groups stay, and you can sign in again with your username and password.' }))) return;
+    await engine.leaveAccount();
+    location.href = 'index.html';
+  });
+  q('#st-delete')?.addEventListener('click', async () => {
+    if (!(await confirmSheet({ title: 'Delete your account?', confirm: 'Delete account', danger: true, body: 'Your account, code, contacts and the groups you created are removed for good. Messages already on other people\'s devices stay there. This cannot be undone.' }))) return;
+    try { await engine.leaveAccount({ erase: true }); location.href = 'index.html'; } catch (err) { fail(err); }
   });
   q('#st-theme').addEventListener('change', (e) => {
     const next = e.target.checked ? 'light' : 'dark';

@@ -22,6 +22,18 @@ function fold(value) {
     .replace(/[^a-z]/g, '');
 }
 
+/** Username for an account: 3 to 20 characters, lower-case letters, digits, dot and underscore. */
+export function validateUsername(raw) {
+  const value = String(raw || '').normalize('NFKC').trim().toLowerCase();
+  if (!value) return { ok: false, error: 'Choose a username.' };
+  if (value.length < 3) return { ok: false, error: 'Use at least 3 characters.' };
+  if (value.length > 20) return { ok: false, error: 'Keep it to 20 characters or fewer.' };
+  if (!/^[a-z0-9][a-z0-9._]*$/.test(value)) return { ok: false, error: 'Use letters, numbers, dots and underscores only, starting with a letter or number.' };
+  const folded = fold(value);
+  if (RESERVED_EXACT.includes(folded) || RESERVED_CONTAINS.some((w) => folded.includes(w))) return { ok: false, error: 'That username is reserved. Please choose another.' };
+  return { ok: true, value };
+}
+
 /** Returns { ok: true, value } or { ok: false, error }. */
 export function validateName(raw) {
   const value = String(raw || '').normalize('NFKC').replace(/\s+/g, ' ').trim();

@@ -124,6 +124,24 @@ export async function vaultKeys(code, password) {
   return { lookup: toB64u(bits.slice(0, 32)), key };
 }
 
+/**
+ * Keys for an account, from its password and the random salt stored with the account.
+ * As with vaultKeys: one half is a lookup id the server may see, the other the key it never sees.
+ */
+export async function accountKeys(password, salt) {
+  const material = await subtle.importKey('raw', enc.encode(password.normalize('NFKC')), 'PBKDF2', false, ['deriveBits']);
+  const bits = new Uint8Array(await subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt: fromB64(salt), iterations: RECOVERY_ITERATIONS }, material, 512));
+  const key = await subtle.importKey('raw', bits.slice(32), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  return { lookup: toB64u(bits.slice(0, 32)), key };
+}
+export const randomSalt = () => toB64u(crypto.getRandomValues(new Uint8Array(16)));
+
+/** A key only this account holds (derived from its own key pair), for notes it leaves itself on the server. */
+export function selfKey(identity) {
+  return deriveConversationKey(identity.agreements[0].priv, identity.agreements[0].pub, `self:${identity.memberId}`, 0, 0);
+}
+
 export async function sealVault(key, bundle) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode('linkora-vault-v1') }, key, enc.encode(JSON.stringify(bundle))));

@@ -13,6 +13,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { validateName } from '../assets/js/names.js';
 import { normalizeCode, isAcceptableCode } from '../assets/js/codes.js';
+import { accountFns } from './preview-accounts.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.PORT || 5610);
@@ -536,6 +537,10 @@ const fns = {
   },
 };
 
+// Accounts (personal code, contacts by request, groups): see preview-accounts.mjs
+const { knowsChannel, ...acctFns } = accountFns({ state: () => db, sha, now, iso, err, limit, listeners, isUuid });
+Object.assign(fns, acctFns);
+
 // ---- HTTP ----
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -581,7 +586,7 @@ const server = http.createServer((req, res) => {
   if (req.method === 'GET' && url.pathname === '/events') {
     const channel = url.searchParams.get('channel') || '';
     const known = Object.values(db.members).some((m) => m.channel === channel) || Object.values(db.groups || {}).some((g) => `g:${g.channel}` === channel);
-    if (!known) return json(res, 404, {});
+    if (!known && !knowsChannel(channel)) return json(res, 404, {});
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
     res.write('retry: 2000\n\n');
     if (!listeners.has(channel)) listeners.set(channel, new Set());

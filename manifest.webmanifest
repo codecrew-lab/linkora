@@ -16,7 +16,7 @@
     { "src": "assets/img/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Create a conversation", "url": "create.html" },
-    { "name": "Join a conversation", "url": "join.html" }
+    { "name": "Open my inbox", "url": "app.html" },
+    { "name": "Sign in", "url": "signin.html" }
   ]
 }

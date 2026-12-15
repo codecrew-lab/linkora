@@ -9,7 +9,7 @@ import { prepareFile, Recorder, waveformSvg, formatBytes, formatDuration, canPla
 import { showNotification, setBadge } from './notify.js';
 import { registerServiceWorker } from './pwa.js';
 import { inviteLink } from './entry.js';
-import { openSheet, confirmSheet, attachSheet, imageSheet, forwardSheet, codeSheet, settingsSheet, groupSheet, promptSheet } from './sheets.js';
+import { openSheet, confirmSheet, attachSheet, imageSheet, forwardSheet, codeSheet, settingsSheet, groupSheet, promptSheet, myCodeSheet, addContactSheet } from './sheets.js';
 
 registerServiceWorker();
 const $ = (id) => document.getElementById(id);
@@ -40,7 +40,9 @@ const avatar = (conv, cls = '') => `<span class="avatar ${cls} av-${hue(conv.pee
 const memberName = (conv, id) => (id === engine.me ? 'You' : conv.members?.find((x) => x.memberId === id)?.displayName || 'Former member');
 const nameOf = (conv, id) => (conv.group ? memberName(conv, id) : id === engine.me ? 'You' : conv.peer.displayName);
 const firstPrivate = () => engine.sortedConvs().find((c) => !c.group) || engine.sortedConvs()[0];
-const listsOn = () => engine.isOwner || engine.groupConvs().length > 0;
+/** True when this person has an inbox of their own: an account, or the creator of a space. */
+const hub = () => engine.isOwner || engine.acct;
+const listsOn = () => hub() || engine.groupConvs().length > 0;
 const clock = (ts) => new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const dayKey = (ts) => new Date(ts).toDateString();
 function dayLabel(ts) {
@@ -57,7 +59,7 @@ function listTime(ts) {
 }
 function lastSeen(conv) {
   if (conv.group) return conv.peer.revokedAt ? 'You are no longer in this group' : `${conv.members.length} member${conv.members.length === 1 ? '' : 's'}`;
-  if (conv.peer.revokedAt) return engine.isOwner ? 'No longer in this conversation' : 'Unavailable';
+  if (conv.peer.revokedAt) return engine.acct ? 'No longer a contact' : engine.isOwner ? 'No longer in this conversation' : 'Unavailable';
   if (state.typing.has(conv.id)) return 'typing…';
   if (engine.online(conv)) return 'Online';
   const t = conv.peer.lastSeenAt ? Date.parse(conv.peer.lastSeenAt) : 0;
@@ -74,19 +76,22 @@ const canSend = () => state.conv && !engine.ended && !state.conv.keyWarning && !
 // ---------- gate ----------
 function gate(kind) {
   const views = {
-    none: ['No conversation on this device', 'Create your own conversation, or join one with a code.', true],
+    none: ['You are not signed in on this device', 'Create an account, or sign in with your username and password.', true],
     unsupported: ['This browser cannot run LINKORA securely', 'LINKORA needs a current browser and a secure (HTTPS) connection to create encryption keys.', false],
     offline: ['Not connected to a server', 'This copy of LINKORA has no backend configured yet.', true],
   };
   const [title, text, actions] = views[kind];
   $('gate-card').innerHTML = `<span class="option-icon">${icon(kind === 'none' ? 'lock' : 'alert')}</span><h1>${title}</h1><p>${text}</p>
-    ${actions ? '<div class="gate-actions"><a class="btn btn-primary" href="create.html">Create a conversation</a><a class="btn" href="join.html">Join a conversation</a></div><p><a class="muted" href="restore.html">Had a conversation here before? Sign back in</a></p>' : ''}`;
+    ${actions ? '<div class="gate-actions"><a class="btn btn-primary" href="signup.html">Create an account</a><a class="btn" href="signin.html">Sign in</a></div>' : ''}`;
 }
 
 // ---------- inbox ----------
 function renderList() {
   app.dataset.lists = listsOn() ? 'on' : 'off';
-  $('btn-group').hidden = !(engine.isOwner && engine.groupsOn && !engine.ended);
+  $('btn-group').hidden = !(hub() && engine.groupsOn && !engine.ended);
+  $('btn-addc').hidden = !(engine.acct && !engine.ended);
+  $('btn-code').title = engine.acct ? 'My code' : 'Access code';
+  renderRequests();
   const id = engine.identity;
   $('me-name').textContent = id.displayName;
   const all = engine.sortedConvs();
@@ -104,7 +109,7 @@ function renderList() {
       ${avatar(c)}
       <span class="conv-name">${esc(c.peer.displayName)}</span>
       <span class="conv-time">${listTime(c.lastTs)}</span>
-      <span class="conv-prev${typing ? ' is-typing' : ''}">${typing ? 'typing…' : c.peer.revokedAt ? (c.group ? 'No longer in this group' : 'No longer in this conversation') : esc(c.lastPreview || (c.group ? 'Group created.' : 'Joined. Say hello.'))}</span>
+      <span class="conv-prev${typing ? ' is-typing' : ''}">${typing ? 'typing…' : c.peer.revokedAt ? (c.group ? 'No longer in this group' : engine.acct ? 'No longer a contact' : 'No longer in this conversation') : esc(c.lastPreview || (c.group ? 'Group created.' : 'Joined. Say hello.'))}</span>
       ${c.unread ? `<span class="badge${bump ? ' new' : ''}" aria-label="${c.unread} unread">${c.unread > 99 ? '99+' : c.unread}</span>` : '<span></span>'}
     </button>`;
   }).join('');
@@ -113,13 +118,44 @@ function renderList() {
   empty.hidden = rows.length > 0;
   if (!rows.length && empty.dataset.for !== `${all.length}|${id.code}`) {
     empty.dataset.for = `${all.length}|${id.code}`;
-    empty.innerHTML = all.length ? '<p>No one matches that search.</p>' : `
+    empty.innerHTML = all.length ? '<p>No one matches that search.</p>' : engine.acct ? `
+      <span class="option-icon">${icon('users')}</span>
+      <p><strong>No contacts yet.</strong><br>Give people your code so they can add you, or add them with theirs.</p>
+      <div class="codebox"><output class="code">${esc(id.code || '')}</output><button class="icon-btn" type="button" data-copy-code aria-label="Copy my code">${icon('copy')}</button></div>
+      <button class="btn btn-primary" type="button" data-add-contact>${icon('useradd')}Add a contact</button>` : `
       <span class="option-icon">${icon('users')}</span>
       <p><strong>No one has joined yet.</strong><br>Share your access code. Each person who joins appears here with their own private conversation.</p>
       ${id.code ? `<div class="codebox"><output class="code">${esc(formatCode(id.code))}</output><button class="icon-btn" type="button" data-copy-code aria-label="Copy code">${icon('copy')}</button></div>
       <button class="btn btn-primary" type="button" data-share-code>${icon('share')}Share invitation</button>` : ''}`;
   }
   setBadge(all.reduce((n, c) => n + (c.unread || 0), 0));
+}
+
+// ---------- contacts (accounts) ----------
+async function addContact() {
+  const code = await addContactSheet(engine);
+  if (!code) return;
+  try {
+    const r = await engine.requestContact(code);
+    toast(r.status === 'accepted' ? 'You are now contacts' : 'Request sent. They need to accept it.');
+  } catch (err) {
+    toast({ not_found: 'No account has that code.', self: 'That is your own code.', rate_limited: 'Too many requests. Please wait a few minutes.' }[err.code] || 'The request could not be sent.');
+  }
+}
+
+function renderRequests() {
+  const el = $('req-list');
+  const incoming = engine.acct ? engine.requests || [] : [];
+  const sent = engine.acct ? engine.sent || [] : [];
+  el.hidden = !incoming.length && !sent.length;
+  const html = incoming.map((r) => `<div class="req"><span class="avatar xs av-${hue(r.displayName)}">${esc(initials(r.displayName))}</span>
+      <span class="req-who"><strong>${esc(r.displayName)}</strong><small>wants to add you · code ${esc(r.code)}</small></span>
+      <button class="btn btn-primary" type="button" data-req="accept" data-id="${r.id}">Accept</button>
+      <button class="icon-btn" type="button" data-req="decline" data-id="${r.id}" aria-label="Decline request from ${esc(r.displayName)}">${icon('x')}</button></div>`).join('')
+    + sent.map((r) => `<div class="req sent"><span class="avatar xs">${icon('clock')}</span>
+      <span class="req-who"><strong>Request sent</strong><small>to code ${esc(r.code)} · waiting for them to accept</small></span>
+      <button class="icon-btn" type="button" data-req="cancel" data-id="${r.id}" aria-label="Cancel request to ${esc(r.code)}">${icon('x')}</button></div>`).join('');
+  if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; }
 }
 
 // ---------- groups ----------
@@ -202,6 +238,7 @@ async function leaveCurrent() {
   const c = state.conv;
   if (!c || engine.isOwner) return null;
   if (c.group) return groupAction('leave');
+  if (engine.acct) return detailAction('remove');
   const ok = await confirmSheet({
     title: 'Leave this conversation?', danger: true, confirm: 'Leave',
     body: 'You will no longer receive messages here, and any groups you are in with this creator end for you too. To come back you would need to join again with a code, as a new participant.',
@@ -225,11 +262,13 @@ function closeChat() {
   app.dataset.pane = 'list';
   renderEmptyChat();
   renderList();
-  if (!engine.isOwner && engine.convs.size) openConv(firstPrivate().id);
+  if (!hub() && engine.convs.size) openConv(firstPrivate().id);
 }
 
 function renderEmptyChat() {
-  $('chat-empty-inner').innerHTML = engine.isOwner
+  $('chat-empty-inner').innerHTML = engine.acct
+    ? `<span class="option-icon">${icon('lock')}</span><h2>Your inbox</h2><p>Choose a conversation on the left, or add someone with their 5-digit code. They need to accept before you can talk.</p>`
+    : engine.isOwner
     ? `<span class="option-icon">${icon('lock')}</span><h2>Your private inbox</h2><p>Choose a conversation on the left. Every person you invited has a separate one-to-one conversation with you.</p>`
     : `<span class="option-icon">${icon('lock')}</span><h2>Opening your conversation…</h2><p>${engine.net === 'offline' ? 'You appear to be offline. It will open as soon as you are connected.' : 'Setting up your private conversation.'}</p>`;
 }
@@ -286,7 +325,7 @@ function renderHeader() {
   if (engine.ended) {
     danger = true;
     text = engine.ended === 'session_revoked'
-      ? (engine.isOwner ? 'This session has ended.' : 'You are no longer part of this conversation. Your history stays on this device.')
+      ? (engine.isOwner ? 'This session has ended.' : engine.acct ? 'You are signed out on this device. Sign in again to continue. Your history stays on this device.' : 'You are no longer part of this conversation. Your history stays on this device.')
       : 'This conversation is no longer available to you. Your history stays on this device.';
   } else if (c.keyWarning) {
     danger = true;
@@ -294,7 +333,7 @@ function renderHeader() {
   } else if (c.group && c.peer.revokedAt) {
     text = 'You are no longer in this group. The history stays on this device.';
   } else if (c.peer.revokedAt) {
-    text = engine.isOwner ? `${c.peer.displayName} is no longer in this conversation. The history stays on this device.` : 'This conversation has ended.';
+    text = engine.acct ? `${c.peer.displayName} is no longer a contact. The history stays on this device.` : engine.isOwner ? `${c.peer.displayName} is no longer in this conversation. The history stays on this device.` : 'This conversation has ended.';
   } else if (engine.net === 'offline') {
     text = 'You are offline. Messages you send will go out when you reconnect.';
   }
@@ -303,7 +342,7 @@ function renderHeader() {
   banner.innerHTML = text ? `${icon('alert')}<span>${esc(text)}</span>` : '';
   $('composer').setAttribute('aria-disabled', String(!canSend()));
   // Leaving is offered to people who joined: a private conversation, or a group they do not own.
-  const canLeave = !engine.isOwner && !engine.ended && (!c.group || !c.peer.revokedAt);
+  const canLeave = !engine.ended && (c.group ? c.ownerId !== engine.me && !c.peer.revokedAt : !hub());
   $('btn-leave').hidden = !canLeave;
   // The creator can add people to a group straight from its header.
   $('btn-add').hidden = !(c.group && c.ownerId === engine.me && !c.peer.revokedAt && !engine.ended);
@@ -658,10 +697,10 @@ async function renderDetails() {
   el.innerHTML = `
     <div class="details-head"><span>Details</span><button class="icon-btn" type="button" data-details-close aria-label="Close details">${icon('x')}</button></div>
     <div class="details-who">${avatar(c, 'lg')}<strong>${esc(c.peer.displayName)}</strong>
-      <span>${engine.isOwner ? 'Participant' : 'Creator of this conversation'} · ${esc(lastSeen(c) || 'Offline')}</span>
+      <span>${engine.acct ? `Contact${c.peer.code ? ` · code ${esc(c.peer.code)}` : ''}` : engine.isOwner ? 'Participant' : 'Creator of this conversation'} · ${esc(lastSeen(c) || 'Offline')}</span>
       ${c.peer.joinedAt && engine.isOwner ? `<span>Joined ${new Date(c.peer.joinedAt).toLocaleDateString([], { dateStyle: 'medium' })}</span>` : ''}</div>
     <div class="block"><h3>${icon('shield')}End-to-end encrypted</h3>
-      <p>Only this device and ${esc(c.peer.displayName)}'s device can read this conversation. ${engine.isOwner ? 'Other participants cannot see it.' : 'Other people who used the same code cannot see it.'}</p>
+      <p>Only this device and ${esc(c.peer.displayName)}'s device can read this conversation. ${engine.acct ? 'Nobody else can see it.' : engine.isOwner ? 'Other participants cannot see it.' : 'Other people who used the same code cannot see it.'}</p>
       <div class="safety" aria-label="Safety number">${safety}</div>
       <p>Compare this safety number with ${esc(c.peer.displayName)} in person or by phone. If it matches on both devices, nobody is in between.</p>
       ${c.keyWarning ? `<p class="error">${icon('alert')} This person's key failed verification. Sending is blocked.</p>` : ''}</div>
@@ -672,7 +711,8 @@ async function renderDetails() {
       <div class="rows">
         <button class="row-btn" type="button" data-detail="search">${icon('search')}Search this conversation</button>
         <button class="row-btn danger" type="button" data-detail="clear">${icon('trash')}Clear history for me</button>
-        ${!engine.isOwner && !engine.ended ? `<button class="row-btn danger" type="button" data-detail="leave">${icon('exit')}Leave conversation</button>` : ''}
+        ${engine.acct ? `<button class="row-btn danger" type="button" data-detail="remove">${icon('x')}${c.peer.revokedAt ? 'Remove from this device' : 'Remove contact'}</button>` : ''}
+        ${!hub() && !engine.ended ? `<button class="row-btn danger" type="button" data-detail="leave">${icon('exit')}Leave conversation</button>` : ''}
         ${engine.isOwner && !c.peer.revokedAt && !engine.ended ? `<button class="row-btn danger" type="button" data-detail="remove">${icon('x')}Remove ${esc(c.peer.displayName)}'s access</button>` : ''}
       </div></div>`;
 }
@@ -685,6 +725,18 @@ async function detailAction(act) {
       await engine.clearConversation(c.id);
       toast('Cleared on this device');
     }
+  }
+  if (act === 'remove' && engine.acct) {
+    const gone = !!c.peer.revokedAt;
+    if (await confirmSheet({ title: gone ? 'Remove from this device?' : `Remove ${esc(c.peer.displayName)}?`, danger: true, confirm: 'Remove', body: gone ? 'This conversation and its history are deleted from this device.' : 'You will no longer be contacts and cannot message each other. This conversation and its history are deleted from this device. To talk again, one of you sends a new request.' })) {
+      try {
+        state.conv = null; state.detailsOpen = false;
+        await engine.removeContact(c);
+        closeChat();
+        toast('Contact removed');
+      } catch { toast('That could not be done right now.'); }
+    }
+    return;
   }
   if (act === 'remove') {
     if (await confirmSheet({ title: `Remove ${esc(c.peer.displayName)}?`, danger: true, confirm: 'Remove access', body: 'Their session ends immediately and undelivered messages are deleted from the server. Messages already on their device stay there.' })) {
@@ -711,13 +763,25 @@ function wire() {
   $('conv-search').addEventListener('input', (e) => { state.filter = e.target.value.trim(); renderList(); });
   $('conv-empty').addEventListener('click', async (e) => {
     const code = formatCode(engine.identity.code || '');
+    if (e.target.closest('[data-add-contact]')) return addContact();
     if (e.target.closest('[data-copy-code]')) toast((await copyText(code)) ? 'Code copied' : 'Could not copy');
     if (e.target.closest('[data-share-code]')) {
       const data = { title: 'LINKORA', text: `Join my private conversation on LINKORA with code ${code}`, url: inviteLink(code) };
       if (navigator.share) { try { await navigator.share(data); } catch { /* closed */ } } else toast((await copyText(`${data.text}\n${data.url}`)) ? 'Invitation copied' : 'Could not copy');
     }
   });
-  $('btn-code').addEventListener('click', () => codeSheet(engine));
+  $('btn-code').addEventListener('click', () => (engine.acct ? myCodeSheet(engine) : codeSheet(engine)));
+  $('btn-addc').addEventListener('click', addContact);
+  $('req-list').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-req]');
+    if (!b) return;
+    b.disabled = true;
+    try {
+      if (b.dataset.req === 'accept') { await engine.respondRequest(b.dataset.id, true); toast('Contact added'); }
+      else if (b.dataset.req === 'decline') { await engine.respondRequest(b.dataset.id, false); toast('Request declined'); }
+      else { await engine.cancelRequest(b.dataset.id); toast('Request cancelled'); }
+    } catch { toast('That could not be done right now.'); b.disabled = false; }
+  });
   $('btn-group').addEventListener('click', newGroup);
   document.querySelectorAll('[data-open="settings"]').forEach((b) => b.addEventListener('click', () => settingsSheet(engine)));
   // Back: to the list of conversations when there is one, otherwise to the home page.
@@ -836,7 +900,7 @@ function wire() {
   });
 
   document.addEventListener('visibilitychange', () => { if (!document.hidden && state.conv && nearBottom()) engine.markRead(state.conv.id); });
-  setInterval(() => { renderHeader(); if (engine.isOwner) renderList(); }, 15000);
+  setInterval(() => { renderHeader(); if (hub()) renderList(); }, 15000);
 }
 
 function bindEngine() {
@@ -845,7 +909,7 @@ function bindEngine() {
     renderList();
     renderHeader();
     if (!state.conv) {
-      if (!engine.isOwner && engine.convs.size) openConv(firstPrivate().id); else renderEmptyChat();
+      if (!hub() && engine.convs.size) openConv(firstPrivate().id); else renderEmptyChat();
     }
   });
   engine.addEventListener('msgs', (e) => { if (state.conv?.id === e.detail.conv) loadMessages(); });
@@ -884,19 +948,23 @@ function bindEngine() {
     if (!e.detail.quiet) alertUser('LINKORA security alert', 'Open LINKORA to review a change to an encryption key.', 'linkora-security');
     renderHeader();
   });
+  engine.addEventListener('requests', (e) => {
+    renderRequests();
+    if (e.detail.fresh) { toast('You have a new contact request'); alertUser('LINKORA', 'Someone wants to add you as a contact.', 'linkora-request'); }
+  });
   engine.addEventListener('group', (e) => {
     toast(e.detail.text);
     alertUser('LINKORA', 'There is a change in one of your groups.', 'linkora-group');
     renderHeader();
   });
   engine.addEventListener('joined', (e) => {
-    toast(`${e.detail.name} joined`);
-    alertUser('LINKORA', (engine.identity.settings || {}).showSender ? `${e.detail.name} joined your conversation space.` : 'Someone joined your conversation space.', 'linkora-joined');
+    toast(engine.acct ? `${e.detail.name} is now a contact` : `${e.detail.name} joined`);
+    alertUser('LINKORA', engine.acct ? 'A contact request was accepted.' : (engine.identity.settings || {}).showSender ? `${e.detail.name} joined your conversation space.` : 'Someone joined your conversation space.', 'linkora-joined');
   });
   engine.addEventListener('identity', () => { renderList(); if (state.detailsOpen) renderDetails(); });
   engine.addEventListener('ended', () => {
     renderHeader();
-    toast(engine.ended === 'session_revoked' ? 'Your access to this conversation has ended.' : 'This conversation is no longer available to you.');
+    toast(engine.acct ? 'You are signed out on this device.' : engine.ended === 'session_revoked' ? 'Your access to this conversation has ended.' : 'This conversation is no longer available to you.');
     alertUser('LINKORA security alert', 'Your access to a conversation has ended.', 'linkora-security');
   });
 }
@@ -909,7 +977,7 @@ async function boot() {
   if (!identity) return gate(isConfigured() ? 'none' : 'offline');
 
   engine = state.engine = new Engine(identity);
-  app.dataset.role = identity.role;
+  app.dataset.role = identity.kind === 'account' ? 'owner' : identity.role; // an account has an inbox, like a creator
   bindEngine();
   wire();
   renderEmptyChat();
@@ -917,7 +985,7 @@ async function boot() {
   app.hidden = false;
   await engine.start();
   renderList();
-  if (!engine.isOwner && engine.convs.size && !state.conv) await openConv(firstPrivate().id);
+  if (!hub() && engine.convs.size && !state.conv) await openConv(firstPrivate().id);
   if (engine.ended) renderHeader();
   if (location.hash === '#code' && engine.isOwner) { history.replaceState(null, '', location.pathname + location.search); codeSheet(engine); }
   return null;

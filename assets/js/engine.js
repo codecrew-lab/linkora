@@ -5,7 +5,7 @@ import { db } from './store.js';
 import { connectRealtime } from './realtime.js';
 import {
   uuid, seal, unseal, deriveConversationKey, verifyAgreement, rotateAgreement,
-  encryptBlob, decryptBlob, safetyNumber, randomKey, importAesKey,
+  encryptBlob, decryptBlob, safetyNumber, randomKey, importAesKey, selfKey,
 } from './crypto.js';
 
 const HEARTBEAT_MS = 20000;
@@ -42,6 +42,12 @@ export class Engine extends EventTarget {
   now() { return Date.now() + this.skew; }
   get me() { return this.identity.memberId; }
   get isOwner() { return this.identity.role === 'owner'; }
+  /** True for an account (personal code, contacts) as opposed to the older space/join sessions. */
+  get acct() { return this.identity.kind === 'account'; }
+  /** The backend function for this kind of session. */
+  fn(name) { return this.acct ? `acct_${name}` : name; }
+  /** Which of the two people in a private conversation comes first when naming key versions. */
+  first(conv) { return this.acct ? this.me < conv.peer.memberId : this.isOwner; }
   online(conv) {
     const seen = conv.peer.lastSeenAt ? Date.parse(conv.peer.lastSeenAt) : 0;
     return !conv.peer.revokedAt && this.net === 'online' && this.now() - seen < ONLINE_WINDOW_MS;
@@ -111,7 +117,7 @@ export class Engine extends EventTarget {
     const receiptAcks = [...this.receiptAcks];
     let r;
     try {
-      r = await rpc('sync', { p_token: this.identity.token, p_ack: acks, p_ack_receipts: receiptAcks });
+      r = await rpc(this.fn('sync'), { p_token: this.identity.token, p_ack: acks, p_ack_receipts: receiptAcks });
     } catch (err) {
       this.fail(err);
       return;
@@ -123,16 +129,18 @@ export class Engine extends EventTarget {
 
     const id = this.identity;
     const code = r.space.code ? JSON.stringify(r.space.code) : null;
-    if (id.displayName !== r.me.displayName || id.retentionSeconds !== r.space.retentionSeconds ||
+    if (id.displayName !== r.me.displayName || id.retentionSeconds !== (r.space.retentionSeconds ?? null) ||
         (code && code !== JSON.stringify(id.codePolicy))) {
       id.displayName = r.me.displayName;
-      id.retentionSeconds = r.space.retentionSeconds;
+      id.retentionSeconds = r.space.retentionSeconds ?? null;
       if (code) id.codePolicy = r.space.code;
       await db.put('identities', id);
       this.emit('identity');
     }
 
+    if (this.acct) await this.syncAccount(r);
     for (const c of r.conversations) await this.upsertConv(c);
+    this.synced = true;
     const touched = new Set();
     for (const p of r.packets) {
       try { touched.add(await this.receive(p)); } catch (e) { console.error('packet', e); }
@@ -170,7 +178,7 @@ export class Engine extends EventTarget {
       this.convs.set(conv.id, conv);
       await db.put('convs', conv);
       if (!trusted) this.emit('alert', { conv: conv.id, text: `${p.displayName}'s encryption key could not be verified. Messages to them are blocked.` });
-      else if (this.isOwner && Date.parse(c.createdAt) > this.identity.createdAt) this.emit('joined', { conv: conv.id, name: p.displayName });
+      else if (this.acct ? this.synced : this.isOwner && Date.parse(c.createdAt) > this.identity.createdAt) this.emit('joined', { conv: conv.id, name: p.displayName });
       return;
     }
     let changed = false;
@@ -202,8 +210,8 @@ export class Engine extends EventTarget {
   async keyFor(conv, ownerEpoch, participantEpoch) {
     const tag = `${conv.id}:${ownerEpoch}:${participantEpoch}`;
     if (!this.keys.has(tag)) {
-      const mine = this.isOwner ? ownerEpoch : participantEpoch;
-      const theirs = this.isOwner ? participantEpoch : ownerEpoch;
+      const mine = this.first(conv) ? ownerEpoch : participantEpoch;
+      const theirs = this.first(conv) ? participantEpoch : ownerEpoch;
       const priv = this.identity.agreements[mine]?.priv;
       const pub = conv.peer.keys[theirs];
       if (!priv || !pub) throw new Error('missing key');
@@ -284,8 +292,8 @@ export class Engine extends EventTarget {
   async packet(conv, payload, { id = uuid(), notify = false, ttl = null } = {}) {
     if (conv.group) return this.groupPacket(conv, payload, { id, notify, ttl });
     if (conv.keyWarning) throw new Error('key_warning');
-    const oe = this.isOwner ? this.identity.dhEpoch : conv.peer.dhEpoch;
-    const pe = this.isOwner ? conv.peer.dhEpoch : this.identity.dhEpoch;
+    const oe = this.first(conv) ? this.identity.dhEpoch : conv.peer.dhEpoch;
+    const pe = this.first(conv) ? conv.peer.dhEpoch : this.identity.dhEpoch;
     const d = await seal(await this.keyFor(conv, oe, pe), payload, aad(conv.id, this.me, id));
     await db.put('outbox', {
       id, spaceId: conv.spaceId, conv: conv.id, body: JSON.stringify({ v: 1, oe, pe, d }), notify, ttl, n: Date.now(),
@@ -303,9 +311,9 @@ export class Engine extends EventTarget {
       for (const item of items) {
         try {
           if (item.group) {
-            await rpc('group_send', { p_token: this.identity.token, p_group: item.conv, p_id: item.id, p_body: item.body, p_ttl: item.ttl });
+            await rpc(this.fn('group_send'), { p_token: this.identity.token, p_group: item.conv, p_id: item.id, p_body: item.body, p_ttl: item.ttl });
           } else {
-            await rpc('packet_send', {
+            await rpc(this.fn('packet_send'), {
               p_token: this.identity.token, p_id: item.id, p_conversation: item.conv, p_body: item.body,
               p_ttl: item.ttl, p_notify: item.notify,
             });
@@ -363,7 +371,7 @@ export class Engine extends EventTarget {
       if (m.att && !m.att.up) {
         const local = await db.get('blobs', m.att.id);
         const sealed = await encryptBlob(local.blob);
-        await rpc(conv.group ? 'group_blob_put' : 'blob_put',
+        await rpc(this.fn(conv.group ? 'group_blob_put' : 'blob_put'),
           { p_token: this.identity.token, p_id: m.att.id, [conv.group ? 'p_group' : 'p_conversation']: m.conv, p_data: sealed.data }, { timeout: 90000 });
         m.att.key = sealed.key;
         m.att.up = true;
@@ -404,7 +412,7 @@ export class Engine extends EventTarget {
   /** Ask the other device to delete it, and pull it from the server queue if still waiting there. */
   async deleteForEveryone(m) {
     await db.del('outbox', m.id);
-    if (!this.convs.get(m.conv)?.group) rpc('packet_recall', { p_token: this.identity.token, p_ids: [m.id, m.att?.id].filter(Boolean) }).catch(() => {});
+    if (!this.convs.get(m.conv)?.group) rpc(this.fn('packet_recall'), { p_token: this.identity.token, p_ids: [m.id, m.att?.id].filter(Boolean) }).catch(() => {});
     if (m.att?.id) await db.del('blobs', m.att.id);
     await this.control(m, { t: 'del', id: m.id }, (x) => Object.assign(x, { deleted: true, body: '', att: null, reactions: {}, pinned: false }));
     await this.refreshPreview(m.conv);
@@ -449,7 +457,7 @@ export class Engine extends EventTarget {
   typing(convId) {
     if (Date.now() - this.lastTyping < 3000 || this.net !== 'online' || this.convs.get(convId)?.group) return;
     this.lastTyping = Date.now();
-    rpc('signal', { p_token: this.identity.token, p_conversation: convId, p_kind: 'typing' }).catch(() => {});
+    rpc(this.fn('signal'), { p_token: this.identity.token, p_conversation: convId, p_kind: 'typing' }).catch(() => {});
   }
 
   /** The decrypted attachment: from this device if present, otherwise fetched once and kept locally. */
@@ -467,7 +475,7 @@ export class Engine extends EventTarget {
     if (local) return local.blob;
     if (m.att.gone) throw new Error('gone');
     try {
-      const r = await rpc(this.convs.get(m.conv)?.group ? 'group_blob_get' : 'blob_get', { p_token: this.identity.token, p_id: m.att.id }, { timeout: 90000 });
+      const r = await rpc(this.fn(this.convs.get(m.conv)?.group ? 'group_blob_get' : 'blob_get'), { p_token: this.identity.token, p_id: m.att.id }, { timeout: 90000 });
       const blob = await decryptBlob(r.data, m.att.key, m.att.mime);
       await db.put('blobs', { id: m.att.id, blob });
       return blob;
@@ -524,7 +532,7 @@ export class Engine extends EventTarget {
     const acks = [...this.gacks];
     let r;
     try {
-      r = await rpc('group_sync', { p_token: this.identity.token, p_ack: acks });
+      r = await rpc(this.fn('group_sync'), { p_token: this.identity.token, p_ack: acks });
     } catch (err) {
       if (err.code === 'unsupported') this.groupsOff = true; else this.fail(err);
       return;
@@ -534,6 +542,7 @@ export class Engine extends EventTarget {
 
     const live = new Map(r.groups.map((g) => [g.id, g]));
     let changed = false;
+    if (this.acct) for (const g of r.groups) if (!this.convs.has(g.id) && g.state && (await this.restoreGroup(g))) changed = true;
     for (const conv of this.groupConvs()) {
       const g = live.get(conv.id);
       if (!g) { // deleted, or this person was removed
@@ -546,7 +555,7 @@ export class Engine extends EventTarget {
         continue;
       }
       const before = JSON.stringify(conv.members);
-      const someoneLeft = this.isOwner && conv.members.some((m) => !g.members.some((x) => x.memberId === m.memberId));
+      const someoneLeft = conv.ownerId === this.me && conv.members.some((m) => !g.members.some((x) => x.memberId === m.memberId));
       conv.members = g.members;
       conv.channel = g.channel;
       if (JSON.stringify(conv.members) !== before) { await db.put('convs', conv); changed = true; }
@@ -596,8 +605,10 @@ export class Engine extends EventTarget {
 
   /** A member receives (or loses) a group key from the owner, inside their private conversation. */
   async onGroupKey(from, o) {
-    if (this.isOwner || typeof o.g !== 'string') return;
+    if ((!this.acct && this.isOwner) || typeof o.g !== 'string') return;
     let g = this.convs.get(o.g);
+    // Only the person who owns a group can change it on this device, and nobody can take over one of mine.
+    if (g?.group && g.ownerId && (g.ownerId === this.me || g.ownerId !== from.peer.memberId)) return;
     if (o.removed) {
       if (g?.group && !g.peer.revokedAt) {
         g.peer.revokedAt = new Date(this.now()).toISOString();
@@ -627,6 +638,7 @@ export class Engine extends EventTarget {
     if (Array.isArray(o.m)) g.members = o.m;
     this.convs.set(g.id, g);
     await db.put('convs', g);
+    this.saveGroupState(g);
     this.emit('convs');
     this.emit('msgs', { conv: g.id });
     if (fresh || back) this.emit('group', { conv: g.id, text: `You were added to the group ${g.name}.` });
@@ -643,7 +655,7 @@ export class Engine extends EventTarget {
 
   async createGroup(name, memberIds) {
     const id = uuid();
-    const r = await rpc('group_create', { p_token: this.identity.token, p_id: id, p_members: memberIds });
+    const r = await rpc(this.fn('group_create'), { p_token: this.identity.token, p_id: id, p_members: memberIds });
     const conv = {
       id, spaceId: this.identity.spaceId, group: true, name, ownerId: this.me, channel: r.channel, epoch: 0, gkeys: { 0: randomKey() },
       members: r.members, unread: 0, lastTs: this.now(), lastPreview: '', keyWarning: false,
@@ -651,6 +663,7 @@ export class Engine extends EventTarget {
     };
     this.convs.set(id, conv);
     await db.put('convs', conv);
+    this.saveGroupState(conv);
     await this.shareGroup(this.others(conv), this.groupState(conv));
     this.watchGroups();
     this.emit('convs');
@@ -660,12 +673,13 @@ export class Engine extends EventTarget {
   /** Owner: add or remove members, or rename. Removing someone issues a new key. */
   async updateGroup(conv, { add = [], remove = [], name } = {}) {
     if (add.length || remove.length) {
-      const r = await rpc('group_update', { p_token: this.identity.token, p_group: conv.id, p_add: add, p_remove: remove });
+      const r = await rpc(this.fn('group_update'), { p_token: this.identity.token, p_group: conv.id, p_add: add, p_remove: remove });
       conv.members = r.members;
     }
     if (name) { conv.name = name; conv.peer.displayName = name; }
     if (remove.length) { conv.epoch += 1; conv.gkeys[conv.epoch] = randomKey(); }
     await db.put('convs', conv);
+    this.saveGroupState(conv);
     await this.shareGroup(this.others(conv), this.groupState(conv));
     await this.shareGroup(remove, { t: 'grp', g: conv.id, removed: true });
     this.emit('convs');
@@ -676,17 +690,18 @@ export class Engine extends EventTarget {
     conv.epoch += 1;
     conv.gkeys[conv.epoch] = randomKey();
     await db.put('convs', conv);
+    this.saveGroupState(conv);
     await this.shareGroup(this.others(conv), this.groupState(conv));
   }
 
   async deleteGroup(conv) {
-    await rpc('group_delete', { p_token: this.identity.token, p_group: conv.id });
+    await rpc(this.fn('group_delete'), { p_token: this.identity.token, p_group: conv.id });
     await this.shareGroup(this.others(conv), { t: 'grp', g: conv.id, removed: true });
     await this.forgetGroup(conv);
   }
 
   async leaveGroup(conv) {
-    if (!conv.peer.revokedAt) await rpc('group_leave', { p_token: this.identity.token, p_group: conv.id });
+    if (!conv.peer.revokedAt) await rpc(this.fn('group_leave'), { p_token: this.identity.token, p_group: conv.id });
     await this.forgetGroup(conv);
   }
 
@@ -697,6 +712,83 @@ export class Engine extends EventTarget {
     this.convs.delete(conv.id);
     this.watchGroups();
     this.emit('convs');
+  }
+
+  // ---------- accounts: contacts, requests, groups across devices ----------
+
+  /** Requests and removed contacts, from an account sync. */
+  async syncAccount(r) {
+    const id = this.identity;
+    if (r.me.code && id.code !== r.me.code) { id.code = r.me.code; await db.put('identities', id); }
+    const next = JSON.stringify([r.requests || [], r.sent || []]);
+    const before = this.requestsTag;
+    this.requests = r.requests || [];
+    this.sent = r.sent || [];
+    if (next !== before) {
+      this.requestsTag = next;
+      this.emit('requests', { fresh: before !== undefined && this.requests.length > (JSON.parse(before || '[[],[]]')[0].length) });
+    }
+    // A contact that is no longer listed was removed by one of the two people.
+    const listed = new Set(r.conversations.map((c) => c.id));
+    for (const conv of this.convs.values()) {
+      if (conv.group || listed.has(conv.id) || conv.peer.revokedAt) continue;
+      conv.peer.revokedAt = new Date(this.now()).toISOString();
+      await db.put('convs', conv);
+      this.emit('msgs', { conv: conv.id });
+    }
+  }
+
+  /** Ask to add someone by their code. Resolves { status: 'pending' | 'accepted' }. */
+  async requestContact(code) {
+    const r = await rpc('acct_request', { p_token: this.identity.token, p_code: code });
+    await this.sync();
+    return r;
+  }
+
+  async respondRequest(id, accept) {
+    await rpc('acct_respond', { p_token: this.identity.token, p_contact: id, p_accept: accept });
+    await this.sync();
+  }
+
+  /** Cancel a request I sent. */
+  async cancelRequest(id) {
+    await rpc('acct_remove', { p_token: this.identity.token, p_contact: id });
+    await this.sync();
+  }
+
+  /** Remove a contact for both people, and this conversation and its history from this device. */
+  async removeContact(conv) {
+    if (!conv.peer.revokedAt) await rpc('acct_remove', { p_token: this.identity.token, p_contact: conv.id });
+    await db.clearConversation(conv.id);
+    await db.del('convs', conv.id);
+    this.convs.delete(conv.id);
+    this.emit('convs');
+  }
+
+  /** Leave myself an encrypted note of a group's name and keys, so my other devices can open it. */
+  async saveGroupState(conv) {
+    if (!this.acct) return;
+    try {
+      const d = await seal(await selfKey(this.identity), { name: conv.name, gkeys: conv.gkeys, epoch: conv.epoch }, `gstate|${conv.id}`);
+      await rpc('acct_group_state', { p_token: this.identity.token, p_group: conv.id, p_data: d });
+    } catch { /* tried again the next time the group changes */ }
+  }
+
+  /** A group this account belongs to but this device has not seen: rebuild it from my own note. */
+  async restoreGroup(g) {
+    try {
+      const s = await unseal(await selfKey(this.identity), g.state, `gstate|${g.id}`);
+      const conv = {
+        id: g.id, spaceId: this.identity.spaceId, group: true, name: s.name, ownerId: g.ownerId, channel: g.channel, epoch: s.epoch, gkeys: s.gkeys,
+        members: g.members, unread: 0, lastTs: this.now(), lastPreview: '', keyWarning: false,
+        peer: { memberId: null, displayName: s.name, lastSeenAt: null, revokedAt: null, keys: {} },
+      };
+      this.convs.set(conv.id, conv);
+      await db.put('convs', conv);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   // ---------- account-level actions ----------
@@ -713,7 +805,7 @@ export class Engine extends EventTarget {
   }
 
   async rename(displayName) {
-    const r = await rpc('profile_update', { p_token: this.identity.token, p_display_name: displayName });
+    const r = await rpc(this.fn('profile_update'), { p_token: this.identity.token, p_display_name: displayName });
     this.identity.displayName = r.displayName;
     await db.put('identities', this.identity);
     this.emit('identity');
@@ -736,6 +828,13 @@ export class Engine extends EventTarget {
   }
 
   /** Owner: close the whole space. Participant: leave. Optionally wipe this device's copy too. */
+  /** Account: sign out on this device, or delete the whole account. Always clears this device. */
+  async leaveAccount({ erase = false } = {}) {
+    try { await rpc(erase ? 'acct_delete' : 'acct_signout', { p_token: this.identity.token }); } catch (err) { if (!this.fail(err) && erase) throw err; }
+    this.stop();
+    await db.wipeSpace(this.identity.spaceId);
+  }
+
   async end({ wipe }) {
     try { await rpc('session_end', { p_token: this.identity.token }); } catch (err) { if (!this.fail(err)) throw err; }
     this.stop();
