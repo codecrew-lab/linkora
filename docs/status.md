@@ -98,3 +98,13 @@ groups between people who are not contacts, isolation, removing a contact, sign 
 account). The create/join/restore pages were removed; their backend functions remain unused.
 Not tested: real phones, two devices of one account open at the same time, forgotten-password
 handling (there is none by design), behaviour when 5-digit codes run out.
+
+## Notifications (17 December 2026)
+
+Migration `0007_linkora_push.sql` and the Edge Function `linkora-push` are deployed on the live
+project. On the published site, 11 of 11 checks pass for the bell switch, the prompt, and a
+notification for each new message while the app is open but not in front (no message text or
+sender in it). The push pipeline was exercised with a made-up device address: registration,
+lookup by the function and the call to the push service all ran, and an address outside the
+known push services was refused. **Delivery of a real push to a real phone with the app closed
+has not been verified**: the test browser has no push service.
