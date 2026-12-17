@@ -6,7 +6,7 @@ import { isConfigured } from './api.js';
 import { icon, toast, copyText, escapeHtml } from './ui.js';
 import { formatCode } from './codes.js';
 import { prepareFile, Recorder, waveformSvg, formatBytes, formatDuration, canPlay } from './media.js';
-import { showNotification, setBadge } from './notify.js';
+import { showNotification, setBadge, askPermission, notifyPermission, notifySupported, enableWebPush, disableWebPush, needsInstallFirst } from './notify.js';
 import { registerServiceWorker } from './pwa.js';
 import { inviteLink } from './entry.js';
 import { openSheet, confirmSheet, attachSheet, imageSheet, forwardSheet, codeSheet, settingsSheet, groupSheet, promptSheet, myCodeSheet, addContactSheet } from './sheets.js';
@@ -92,6 +92,7 @@ function renderList() {
   $('btn-addc').hidden = !(engine.acct && !engine.ended);
   $('btn-code').title = engine.acct ? 'My code' : 'Access code';
   renderRequests();
+  renderNotify();
   const id = engine.identity;
   $('me-name').textContent = id.displayName;
   const all = engine.sortedConvs();
@@ -752,6 +753,49 @@ function toggleSearch(on) {
 }
 
 // ---------- notifications ----------
+const notificationsOn = () => !!(engine.identity.settings || {}).notify && notifyPermission() === 'granted';
+
+/** The bell in the sidebar and the one-time prompt above the list. */
+function renderNotify() {
+  const on = notificationsOn();
+  const bell = $('btn-bell');
+  bell.classList.toggle('on', on);
+  bell.setAttribute('aria-pressed', String(on));
+  bell.title = on ? 'Notifications are on' : 'Turn on notifications';
+  const banner = $('notify-banner');
+  const s = engine.identity.settings || {};
+  const show = !on && !s.notifyAsked && !engine.ended && notifySupported() && notifyPermission() !== 'denied';
+  banner.hidden = !show && !(needsInstallFirst() && !s.notifyAsked && !engine.ended);
+  if (banner.hidden) return;
+  const html = needsInstallFirst()
+    ? `${icon('bell')}<span><strong>Get notified of new messages</strong>On iPhone, first add LINKORA to your Home Screen: tap Share, then "Add to Home Screen". Then open it from there and turn notifications on.</span>
+       <button class="icon-btn" type="button" data-notify="later" aria-label="Dismiss">${icon('x')}</button>`
+    : `${icon('bell')}<span><strong>Get notified of new messages</strong>Notifications never show what a message says.</span>
+       <button class="btn btn-primary" type="button" data-notify="on">Turn on</button>
+       <button class="icon-btn" type="button" data-notify="later" aria-label="Not now">${icon('x')}</button>`;
+  if (banner.dataset.html !== html) { banner.dataset.html = html; banner.innerHTML = html; }
+}
+
+/** Turn notifications on or off for this device. Must run from a click or tap. */
+async function setNotifications(on) {
+  if (!on) {
+    await engine.saveSettings({ notify: false, notifyAsked: true });
+    disableWebPush(engine);
+    toast('Notifications off');
+    return renderNotify();
+  }
+  if (!notifySupported()) { toast(needsInstallFirst() ? 'Add LINKORA to your Home Screen first, then turn notifications on.' : 'This browser does not support notifications.'); return null; }
+  const permission = await askPermission();
+  if (permission !== 'granted') {
+    toast(permission === 'denied' ? 'Notifications are blocked for this site. Allow them in your browser settings, then try again.' : 'Notifications were not allowed.');
+    return renderNotify();
+  }
+  await engine.saveSettings({ notify: true, notifyAsked: true });
+  const push = await enableWebPush(engine);
+  toast(push === 'on' ? 'Notifications on, even when LINKORA is closed' : 'Notifications on while LINKORA is open');
+  return renderNotify();
+}
+
 function alertUser(title, body, tag) {
   const s = engine.identity.settings || {};
   if (s.notify && (document.hidden || !document.hasFocus())) showNotification(title, body, tag);
@@ -772,6 +816,11 @@ function wire() {
   });
   $('btn-code').addEventListener('click', () => (engine.acct ? myCodeSheet(engine) : codeSheet(engine)));
   $('btn-addc').addEventListener('click', addContact);
+  $('btn-bell').addEventListener('click', () => setNotifications(!notificationsOn()));
+  $('notify-banner').addEventListener('click', async (e) => {
+    if (e.target.closest('[data-notify="on"]')) await setNotifications(true);
+    if (e.target.closest('[data-notify="later"]')) { await engine.saveSettings({ notifyAsked: true }); renderNotify(); }
+  });
   $('req-list').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-req]');
     if (!b) return;
@@ -924,7 +973,7 @@ function bindEngine() {
     } else {
       const s = engine.identity.settings || {};
       const where = c.group ? `in ${c.name}` : `from ${c.peer.displayName}`;
-      alertUser('LINKORA', s.showSender ? `New message ${where}` : 'You have a new message.', `linkora-${conv}`);
+      alertUser('LINKORA', s.showSender ? `New message ${where}` : 'You have a new message.', 'linkora-message'); // same tag as a push, so the two never stack
       if (!document.hidden && state.conv?.id !== conv) toast(`New message ${where}`);
     }
     void msg;
@@ -984,6 +1033,7 @@ async function boot() {
   $('gate').hidden = true;
   app.hidden = false;
   await engine.start();
+  if (notificationsOn()) enableWebPush(engine); // keep this device's push registration fresh
   renderList();
   if (!hub() && engine.convs.size && !state.conv) await openConv(firstPrivate().id);
   if (engine.ended) renderHeader();

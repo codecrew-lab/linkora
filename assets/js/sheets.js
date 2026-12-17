@@ -402,12 +402,13 @@ export async function settingsSheet(engine, after) {
   });
   q('#st-signout')?.addEventListener('click', async () => {
     if (!(await confirmSheet({ title: 'Sign out on this device?', confirm: 'Sign out', danger: true, body: 'Your message history on this device is erased. Your account, contacts and groups stay, and you can sign in again with your username and password.' }))) return;
+    await disableWebPush(engine);
     await engine.leaveAccount();
     location.href = 'index.html';
   });
   q('#st-delete')?.addEventListener('click', async () => {
     if (!(await confirmSheet({ title: 'Delete your account?', confirm: 'Delete account', danger: true, body: 'Your account, code, contacts and the groups you created are removed for good. Messages already on other people\'s devices stay there. This cannot be undone.' }))) return;
-    try { await engine.leaveAccount({ erase: true }); location.href = 'index.html'; } catch (err) { fail(err); }
+    try { await disableWebPush(engine); await engine.leaveAccount({ erase: true }); location.href = 'index.html'; } catch (err) { fail(err); }
   });
   q('#st-theme').addEventListener('change', (e) => {
     const next = e.target.checked ? 'light' : 'dark';
@@ -419,11 +420,11 @@ export async function settingsSheet(engine, after) {
       const p = await askPermission();
       if (p !== 'granted') { e.target.checked = false; return toast('Notifications were not allowed.'); }
       await engine.saveSettings({ notify: true });
-      enableWebPush(id.token);
+      enableWebPush(engine);
       return toast('Notifications on');
     }
     await engine.saveSettings({ notify: false });
-    disableWebPush(id.token);
+    disableWebPush(engine);
     return toast('Notifications off');
   });
   q('#st-sender').addEventListener('change', (e) => engine.saveSettings({ showSender: e.target.checked }));

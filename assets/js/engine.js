@@ -3,6 +3,7 @@
 import { rpc } from './api.js';
 import { db } from './store.js';
 import { connectRealtime } from './realtime.js';
+import { pushPoke } from './notify.js';
 import {
   uuid, seal, unseal, deriveConversationKey, verifyAgreement, rotateAgreement,
   encryptBlob, decryptBlob, safetyNumber, randomKey, importAesKey, selfKey,
@@ -319,7 +320,11 @@ export class Engine extends EventTarget {
             });
           }
           await db.del('outbox', item.id);
-          if (item.notify) await this.setStatus(item.id, 'sent', ['pending']);
+          if (item.notify) {
+            await this.setStatus(item.id, 'sent', ['pending']);
+            // Wake the other person's devices if LINKORA is closed there. Carries no content.
+            if (this.acct) pushPoke(this.identity.token, item.group ? { group: item.conv } : { conversation: item.conv });
+          }
         } catch (err) {
           if (this.fail(err)) return;
           if (err.code === 'network' || err.code === 'server') { retryIn = 4000; break; }

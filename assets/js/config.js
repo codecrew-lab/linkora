@@ -7,5 +7,5 @@ export const config = {
   supabaseUrl: 'https://ossyryzkucqgybztuecj.supabase.co',
   supabaseAnonKey: 'sb_publishable_PBuQDqVg863j6k4CkZnoFA_3j6sHvFN', // publishable key: safe in browser code
   realtime: 'supabase',  // 'supabase' in production; the preview server uses 'sse'
-  vapidPublicKey: '',    // Web Push public key; leave empty to keep Web Push off
+  vapidPublicKey: 'BIEOT9wiy_KAnF7KU-JYZNIdTTsmnUmB0AyIG4Q7zo9sfISWJ_HUQ1JJFFXv8jujuODGXHdcwIg3_uVMMW4ZkVc', // Web Push public key (safe in browser code)
 };

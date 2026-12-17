@@ -1,6 +1,6 @@
 // LINKORA service worker: offline app shell, notifications, Web Push.
 // It never caches or inspects API traffic, and it stores no messages.
-const CACHE = 'linkora-shell-v11';
+const CACHE = 'linkora-shell-v12';
 const SHELL = [
   './', 'index.html', 'signup.html', 'signin.html', 'app.html', 'privacy.html', 'about.html', 'manifest.webmanifest',
   'assets/css/tokens.css', 'assets/css/app.css', 'assets/css/chat.css',
@@ -50,7 +50,7 @@ self.addEventListener('fetch', (event) => {
 self.addEventListener('push', (event) => {
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
-      if (clients.some((c) => c.visibilityState === 'visible')) return null; // the open app shows it itself
+      if (clients.some((c) => c.visibilityState === 'visible' && c.focused)) return null; // the app is in front and shows it itself
       return self.registration.showNotification('LINKORA', {
         body: 'You have a new message.',
         tag: 'linkora-message',

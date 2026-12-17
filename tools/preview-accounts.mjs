@@ -387,6 +387,23 @@ export function accountFns({ state, sha, now, iso, err, limit, listeners, isUuid
       return { id: a.p_id };
     },
 
+    acct_push_subscribe(a) {
+      const me = auth(a.p_token);
+      if (!me) return NO;
+      const s = a.p_subscription || {};
+      if (typeof s.endpoint !== 'string' || !s.keys?.p256dh || !s.keys?.auth) return err('bad_request');
+      db().push = db().push || {};
+      db().push[s.endpoint] = { accountId: me.id };
+      return { stored: true };
+    },
+
+    acct_push_unsubscribe(a) {
+      const me = auth(a.p_token);
+      if (!me) return NO;
+      if (db().push?.[a.p_endpoint]?.accountId === me.id) delete db().push[a.p_endpoint];
+      return { removed: true };
+    },
+
     acct_group_blob_get(a) {
       const me = auth(a.p_token);
       if (!me) return NO;

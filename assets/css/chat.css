@@ -445,3 +445,14 @@ select.input { appearance: none; padding-right: 30px; }
 .req .btn { min-height: 34px; padding: 0 12px; }
 .req .icon-btn { width: 34px; height: 34px; }
 .req .avatar .icon { width: 15px; height: 15px; color: var(--text-3); }
+
+/* ---------- Notifications switch and prompt ---------- */
+#btn-bell.on { color: var(--accent); background: var(--accent-soft); }
+#btn-bell.on::after { content: ""; position: absolute; width: 7px; height: 7px; border-radius: 50%; background: var(--success); transform: translate(9px, -9px); }
+#btn-bell { position: relative; }
+.notify-banner { display: flex; align-items: center; gap: var(--space-2); margin: 0 var(--space-2) var(--space-2); padding: 10px; border: 1px solid var(--accent-line); border-radius: var(--radius-md); background: var(--accent-soft); font-size: var(--text-sm); animation: fade-up 320ms var(--ease) both; }
+.notify-banner > .icon { color: var(--accent); width: 18px; height: 18px; }
+.notify-banner span { flex: 1; min-width: 0; color: var(--text-2); font-size: var(--text-xs); }
+.notify-banner strong { display: block; color: var(--text); font-size: var(--text-sm); font-weight: 600; }
+.notify-banner .btn { min-height: 34px; padding: 0 12px; }
+.notify-banner .icon-btn { width: 32px; height: 32px; }
